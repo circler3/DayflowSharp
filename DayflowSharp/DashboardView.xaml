@@ -1,0 +1,19 @@
+<UserControl x:Class="DayflowSharp.DashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Margin="12">
+        <TextBlock Text="Today's recordings" FontSize="18" FontWeight="Bold" />
+        <TextBlock Margin="0,8,0,0">
+            <Run Text="Count: "/>
+            <Run Text="{Binding Count}" />
+        </TextBlock>
+        <TextBlock>
+            <Run Text="Duration (min): "/>
+            <Run Text="{Binding DurationMinutes, StringFormat={}{0:N0}}" />
+        </TextBlock>
+        <TextBlock>
+            <Run Text="Idle skipped: "/>
+            <Run Text="{Binding IdleDeleted}" />
+        </TextBlock>
+    </StackPanel>
+</UserControl>

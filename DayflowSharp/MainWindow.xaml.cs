@@ -1,0 +1,341 @@
+using DayflowSharp.Services;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using STimer = System.Timers.Timer;
+
+namespace DayflowSharp
+{
+    public partial class MainWindow : Window
+    {
+        private NotifyIcon _trayIcon;
+        private Config _config;
+        private Services.ScreenRecorder? _recorder;
+        private Services.StorageService? _storage;
+
+        private STimer? _cleanupTimer;
+
+        // Analysis scheduler
+        private STimer? _analysisTimer;
+        private DateTime? _lastAnalysisRun;
+        private bool _analysisRunning;
+
+        public MainWindow()
+        {
+            InitializeComponent();
+            _config = Config.Load();
+            SetupTray();
+            _storage = new Services.StorageService(Config.ConfigDir);
+            this.Loaded += (s, e) => { InitializeLogs(); InitializeEmbeddedViews(); };
+            StartRecorder();
+
+            // Subscribe logger events
+            Logger.LogAppended += OnLogAppended;
+
+            // Setup scheduled analysis
+            SetupAnalysisTimer();
+        }
+
+        private void SetupAnalysisTimer()
+        {
+            // Run check every 30 seconds
+            _analysisTimer = new STimer(30_000);
+            _analysisTimer.AutoReset = true;
+            _analysisTimer.Elapsed += async (s, e) =>
+            {
+                try
+                {
+                    if (_analysisRunning) return;
+
+                    // reload config in case changed
+                    try { _config = Config.Load(); } catch { }
+                    if (_config?.Analysis == null) return;
+
+                    var interval = _config.Analysis.AnalysisIntervalMinutes;
+                    if (interval <= 0) return;
+
+                    var now = DateTime.Now;
+                    if (_lastAnalysisRun != null && (now - _lastAnalysisRun.Value).TotalMinutes < interval) return;
+
+                    // Trigger analysis
+                    _analysisRunning = true;
+                    Logger.Info($"Scheduled analysis triggered at {now:yyyy-MM-dd HH:mm:ss}");
+                    await Task.Run(async () => await GenerateAndSaveAnalysisAsync());
+                    _lastAnalysisRun = DateTime.Now;
+                    _analysisRunning = false;
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error("Analysis timer error: " + ex.Message);
+                    _analysisRunning = false;
+                }
+            };
+            _analysisTimer.Start();
+        }
+
+        private async Task GenerateAndSaveAnalysisAsync()
+        {
+            try
+            {
+                if (_storage == null)
+                {
+                    Logger.Error("Storage service not initialized for analysis.");
+                    return;
+                }
+
+                // Analyze today's activities (can be adjusted)
+                var date = DateTime.Today;
+                var activities = _storage.GetActivitiesForDate(date).ToList();
+                var toAnalyze = activities.Where(a => string.IsNullOrWhiteSpace(a.Summary)).ToList();
+                Logger.Info($"[Scheduled Analysis] Found {toAnalyze.Count} unanalyzed activities for {date:yyyy-MM-dd}");
+
+                if (!toAnalyze.Any()) return;
+
+                var cfg = Config.Load();
+                var providerName = cfg.Analysis.Provider;
+                var provider = Services.AI.ProviderFactory.Create(providerName);
+                var model = cfg.Analysis.ModelName;
+                var timeout = cfg.Analysis.LlmTimeoutSeconds;
+
+                foreach (var act in toAnalyze)
+                {
+                    try
+                    {
+                        // Build prompt using unified activity analysis template and append the specific input
+                        var duration = (act.End - act.Start).TotalMinutes;
+                        var basePrompt = Services.AI.PromptTemplates.GetActivityAnalysisPrompt();
+                        var sb = new System.Text.StringBuilder();
+                        sb.AppendLine(basePrompt);
+                        sb.AppendLine($"开始: {act.Start:yyyy-MM-dd HH:mm:ss}");
+                        sb.AppendLine($"结束: {act.End:yyyy-MM-dd HH:mm:ss}");
+                        sb.AppendLine($"时长: {duration:N1} 分钟");
+                        sb.AppendLine($"上下文: {act.Path}");
+
+                        var prompt = sb.ToString();
+
+                        // Extract 3 frames and send as base64 images if available
+                        var imagesBase64 = Services.VideoFrameExtractor.ExtractFramesBase64(act.Path, 3);
+                        Logger.Info($"[Scheduled Analysis] Extracted {imagesBase64.Count} frames for {act.Path}");
+
+                        Logger.Info($"[Scheduled Analysis] Prompt for activity {act.Path}: {prompt.Replace('\n', ' ').Trim()}");
+
+                        var result = await provider.GenerateTextAsync(prompt, model, timeout, imagesBase64);
+                        if (string.IsNullOrWhiteSpace(result))
+                        {
+                            Logger.Warn($"[Scheduled Analysis] Empty result for {act.Path}");
+                            continue;
+                        }
+
+                        // Try to parse JSON output from model
+                        try
+                        {
+                            using var doc = System.Text.Json.JsonDocument.Parse(result);
+                            var root = doc.RootElement;
+                            string title = string.Empty;
+                            string summary = string.Empty;
+                            string categoryRaw = string.Empty;
+
+                            if (root.ValueKind == System.Text.Json.JsonValueKind.Object)
+                            {
+                                if (root.TryGetProperty("title", out var t)) title = t.GetString() ?? string.Empty;
+                                if (root.TryGetProperty("summary", out var s)) summary = s.GetString() ?? string.Empty;
+                                if (root.TryGetProperty("category", out var c)) categoryRaw = c.GetString() ?? string.Empty;
+                            }
+
+                            var category = Services.AI.PromptTemplates.ParseCategory(categoryRaw);
+
+                            // Save structured analysis
+                            _storage.SaveActivityAnalysis(act.Path, title, summary, category);
+                            Logger.Info($"[Scheduled Analysis] Saved structured analysis for {act.Path} (category={category})");
+                        }
+                        catch (Exception parseEx)
+                        {
+                            // If parsing fails, fallback to saving raw text as summary
+                            Logger.Error($"[Scheduled Analysis] Failed to parse JSON for {act.Path}: {parseEx.Message}");
+                            _storage.SaveActivityAnalysis(act.Path, null, result.Trim(), null);
+                            Logger.Info($"[Scheduled Analysis] Saved fallback summary for {act.Path}");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Error($"[Scheduled Analysis] Failed to analyze {act.Path}: {ex.Message}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Scheduled Analysis] Error: {ex.Message}");
+            }
+        }
+
+        private void InitializeEmbeddedViews()
+        {
+            // Wire up SettingsViewModel save event (MVVM)
+            if (SettingsViewControl != null && SettingsViewControl.DataContext is ViewModels.SettingsViewModel svm)
+            {
+                svm.ConfigSaved += (s, e) => { _config = Config.Load(); RestartRecorderIfNeeded(); UpdateDashboard(); };
+            }
+
+            // Refresh dashboard VM via command if present
+            if (DashboardViewControl != null && DashboardViewControl.DataContext is ViewModels.DashboardViewModel dvm)
+            {
+                dvm.RefreshCommand.Execute(null);
+            }
+        }
+
+        private void InitializeLogs()
+        {
+            if (LogList != null)
+            {
+                LogList.ItemsSource = Logger.GetAll();
+                if (LogList.Items.Count > 0)
+                    LogList.ScrollIntoView(LogList.Items[LogList.Items.Count - 1]);
+            }
+        }
+
+        private void OnLogAppended(string line)
+        {
+            // marshal to UI thread
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (LogList != null)
+                {
+                    var items = LogList.ItemsSource as string[] ?? new string[0];
+                    var newItems = items.Concat(new[] { line }).ToArray();
+                    if (newItems.Length > Logger.MaxLines)
+                    {
+                        newItems = newItems.Skip(newItems.Length - Logger.MaxLines).ToArray();
+                    }
+                    LogList.ItemsSource = newItems;
+                    LogList.ScrollIntoView(LogList.Items[LogList.Items.Count - 1]);
+                }
+            }));
+        }
+
+        private void ClearLogs_Click(object sender, RoutedEventArgs e)
+        {
+            Logger.Clear();
+            if (LogList != null)
+            {
+                LogList.ItemsSource = Array.Empty<string>();
+            }
+        }
+
+        private void SaveLogs_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var path = Path.Combine(Config.ConfigDir, $"logs_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+                File.WriteAllLines(path, Logger.GetAll());
+                System.Windows.MessageBox.Show($"日志已保存到 {path}");
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show("保存日志失败: " + ex.Message);
+            }
+        }
+
+        private void StartRecorder()
+        {
+            var outDir = Path.Combine(Config.ConfigDir, "chunks", DateTime.Now.ToString("yyyyMMdd"));
+            Directory.CreateDirectory(outDir);
+            Func<bool> isIdle = () => _config.Recording.IgnoreIdle && Services.IdleService.IsIdle(_config.Recording.IdleThresholdSeconds);
+            _recorder = new Services.ScreenRecorder(outDir, _config.Recording.Fps, _config.Recording.ChunkDurationSeconds, isIdle);
+            _recorder.OnChunkSaved = (path, start, end) => _storage?.SaveChunkRecord(path, start, end);
+            _recorder.OnIdleDeleted = (utcNow) => { UpdateDashboard(); };
+            _recorder.Start();
+
+            // Start periodic cleanup hourly
+            var timer = new STimer(3600_000);
+            timer.Elapsed += (s, e) =>
+            {
+                var chunksBaseDir = Path.Combine(Config.ConfigDir, "chunks");
+                _storage?.CleanupOldRecordings(_config.Recording.RetentionDays, chunksBaseDir);
+            };
+            timer.AutoReset = true;
+            timer.Start();
+            _cleanupTimer = timer;
+        }
+
+        private void RestartRecorderIfNeeded()
+        {
+            _recorder?.Stop();
+            _cleanupTimer?.Stop();
+            StartRecorder();
+            UpdateDashboard();
+        }
+
+        private void UpdateDashboard()
+        {
+            // trigger refresh on DashboardViewModel if available
+            if (this.FindName("DashboardViewControl") is DayflowSharp.DashboardView dv && dv.DataContext is ViewModels.DashboardViewModel dvm)
+            {
+                dvm.RefreshCommand.Execute(null);
+            }
+        }
+
+        public Config GetConfig() => _config;
+
+        private void SetupTray()
+        {
+            _trayIcon = new NotifyIcon
+            {
+                Icon = System.Drawing.SystemIcons.Application,
+                Text = "Dayflow",
+                Visible = true
+            };
+            var contextMenu = new ContextMenuStrip();
+            contextMenu.Items.Add("Show", null, (s, e) => Show());
+            contextMenu.Items.Add("Exit", null, (s, e) => {
+                _trayIcon.Visible = false;
+                System.Windows.Application.Current.Shutdown();
+            });
+            _trayIcon.ContextMenuStrip = contextMenu;
+        }
+    
+    }
+
+    public record RecordingConfig(double Fps = 0.2, int ChunkDurationSeconds = 15, int RetentionDays = 3, string VideoQuality = "medium", bool IgnoreIdle = true, int IdleThresholdSeconds = 300);
+    public record AnalysisConfig(string Provider = "gemini", string ModelName = "gemini-2.5-flash", string DailySummaryModelName = "gemini-2.0-flash-lite", int AnalysisIntervalMinutes = 15, int ContextWindowMinutes = 60, bool AutoCategorize = true, bool AutoDailySummary = true, string DailySummaryTime = "22:00", int LlmTimeoutSeconds = 120);
+    public record UIConfig(string Theme = "light", string Language = "en", bool ShowNotifications = true, bool MinimizeToTray = true);
+
+    public class Config
+    {
+        public RecordingConfig Recording { get; set; } = new RecordingConfig();
+        public AnalysisConfig Analysis { get; set; } = new AnalysisConfig();
+        public UIConfig Ui { get; set; } = new UIConfig();
+
+        // Base directory moved to executable's data folder
+        public static string ConfigDir => Path.Combine(AppContext.BaseDirectory, "data");
+        public static string ConfigPath => Path.Combine(ConfigDir, "config.json");
+
+        public static Config Load()
+        {
+            try
+            {
+                Directory.CreateDirectory(ConfigDir);
+                if (File.Exists(ConfigPath))
+                {
+                    var json = File.ReadAllText(ConfigPath);
+                    return JsonSerializer.Deserialize<Config>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new Config();
+                }
+                else
+                {
+                    var cfg = new Config();
+                    File.WriteAllText(ConfigPath, JsonSerializer.Serialize(cfg, new JsonSerializerOptions { WriteIndented = true }));
+                    return cfg;
+                }
+            }
+            catch
+            {
+                return new Config();
+            }
+        }
+
+        public void Save()
+        {
+            Directory.CreateDirectory(ConfigDir);
+            File.WriteAllText(ConfigPath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        }
+    }
+}

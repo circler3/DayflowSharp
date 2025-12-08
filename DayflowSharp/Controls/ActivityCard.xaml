@@ -1,0 +1,48 @@
+<UserControl x:Class="DayflowSharp.ActivityCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Height="Auto" Width="Auto">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="8" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Rectangle x:Name="AccentRect" Fill="{Binding CategoryBrush}" Grid.Column="0" RadiusX="2" RadiusY="2" />
+        <Border x:Name="RootBorder" Grid.Column="1" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,0,8" Background="White" BorderBrush="#DDD">
+            <StackPanel>
+                <!-- Header -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="TimeText" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock x:Name="DurationText" Margin="12,0,0,0" Foreground="#777" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button x:Name="ExpandBtn" Grid.Column="1" Content="&#x25BC;" Height="Auto" Padding="6,2" Click="ExpandBtn_Click"/>
+                </Grid>
+
+                <!-- Title -->
+                <TextBlock x:Name="TitleText" FontSize="14" FontWeight="Bold" Margin="0,6,0,2" TextTrimming="CharacterEllipsis"/>
+
+                <!-- Category -->
+                <TextBlock x:Name="CategoryText" Foreground="#777" FontSize="12" />
+
+                <!-- Summary -->
+                <TextBlock x:Name="SummaryText" Foreground="#34495E" TextWrapping="Wrap" Margin="0,2,0,2"/>
+
+                <!-- Expanded area -->
+                <StackPanel x:Name="ExpandedPanel" Visibility="Collapsed" Margin="0,8,0,0">
+                    <TextBox x:Name="FullSummary" TextWrapping="Wrap" IsReadOnly="True" BorderThickness="0" Background="Transparent" Visibility="Collapsed"/>
+                    <MediaElement x:Name="InnerPlayer" LoadedBehavior="Manual" UnloadedBehavior="Stop" MinHeight="120" Visibility="Collapsed" Stretch="Uniform"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0" Visibility="Collapsed" x:Name="InnerControls">
+                        <Button x:Name="InnerPlay" Content="Play" Padding="8,4" Click="InnerPlay_Click"/>
+                        <Button x:Name="InnerStop" Content="Stop" Padding="8,4" Margin="8,0,0,0" Click="InnerStop_Click"/>
+                        <Button x:Name="OpenFolder" Content="Open Folder" Padding="8,4" Margin="12,0,0,0" Click="OpenFolder_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>
