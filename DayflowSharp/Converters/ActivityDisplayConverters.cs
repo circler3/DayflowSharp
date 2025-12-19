@@ -12,12 +12,7 @@ namespace DayflowSharp.Converters
         {
             if (value is TimelineActivity activity)
             {
-                if (!string.IsNullOrWhiteSpace(activity.Title))
-                {
-                    return activity.Title;
-                }
-
-                // Try to extract from Summary if it looks like JSON
+                // 1. Try to extract from Summary if it looks like JSON
                 if (!string.IsNullOrWhiteSpace(activity.Summary))
                 {
                     var trimmed = activity.Summary.Trim();
@@ -40,11 +35,18 @@ namespace DayflowSharp.Converters
                             using var doc = JsonDocument.Parse(json);
                             if (doc.RootElement.TryGetProperty("title", out var titleProp))
                             {
-                                return titleProp.GetString() ?? "未命名活动";
+                                var t = titleProp.GetString();
+                                if (!string.IsNullOrWhiteSpace(t)) return t;
                             }
                         }
                         catch { }
                     }
+                }
+
+                // 2. Fallback to existing Title
+                if (!string.IsNullOrWhiteSpace(activity.Title))
+                {
+                    return activity.Title;
                 }
                 
                 return "未命名活动";

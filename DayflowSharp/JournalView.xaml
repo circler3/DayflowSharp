@@ -3,8 +3,14 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="clr-namespace:DayflowSharp.ViewModels"
     xmlns:locator="clr-namespace:DayflowSharp"
+    xmlns:converters="clr-namespace:DayflowSharp.Converters"
     Height="Auto" Width="Auto"
     locator:ViewModelLocator.AutoWireViewModel="True">
+
+    <UserControl.Resources>
+        <converters:ActivityTitleConverter x:Key="ActivityTitleConverter"/>
+        <converters:ActivitySummaryConverter x:Key="ActivitySummaryConverter"/>
+    </UserControl.Resources>
 
     <Grid Margin="12">
         <Grid.RowDefinitions>
@@ -48,7 +54,8 @@
                                     <Run Text=" "/>
                                     <Run Text="{Binding CategoryName}" Foreground="Gray"/>
                                 </TextBlock>
-                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                                <TextBlock Text="{Binding Converter={StaticResource ActivityTitleConverter}}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Converter={StaticResource ActivityTitleConverter}}"/>
+                                <TextBlock Text="{Binding Converter={StaticResource ActivitySummaryConverter}}" TextWrapping="Wrap" FontSize="11" Foreground="#666666" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>

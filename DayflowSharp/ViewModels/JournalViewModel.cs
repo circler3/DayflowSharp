@@ -52,6 +52,10 @@ namespace DayflowSharp.ViewModels
             var activities = _storage.GetActivitiesForDate(date).ToList();
             foreach (var c in activities)
             {
+                if (string.IsNullOrEmpty(c.Title))
+                {
+                    c.Title = System.IO.Path.GetFileNameWithoutExtension(c.Path);
+                }
                 Chunks.Add(c);
             }
 
