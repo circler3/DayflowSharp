@@ -155,6 +155,41 @@ namespace DayflowSharp.Services
             // No-op for this schema
         }
 
+        public void DeleteActivity(string timelapsePath)
+        {
+            try
+            {
+                using var db = new AppDbContext(_baseDir);
+                var activity = db.TimelineActivities.FirstOrDefault(t => t.TimelapsePath == timelapsePath);
+                if (activity != null)
+                {
+                    db.TimelineActivities.Remove(activity);
+                    db.SaveChanges();
+                }
+                
+                // Also try to remove the recording chunk if it exists
+                var chunk = db.RecordingChunks.FirstOrDefault(r => r.FilePath == timelapsePath);
+                if (chunk != null)
+                {
+                    db.RecordingChunks.Remove(chunk);
+                    db.SaveChanges();
+                }
+
+                // Optionally delete the file? 
+                // For now, let's keep the file or maybe delete it. 
+                // Usually "Delete" in UI implies deleting the record. 
+                // If we want to save space, we should delete the file.
+                if (File.Exists(timelapsePath))
+                {
+                    try { File.Delete(timelapsePath); } catch { }
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Failed to delete activity: {ex.Message}");
+            }
+        }
+
         public IEnumerable<TimelineActivity> GetActivitiesForDate(DateTime date)
         {
             using var db = new AppDbContext(_baseDir);

@@ -66,7 +66,8 @@ namespace DayflowSharp.Services
                                 // Initialize writer based on first frame size
                                 var size = bmp.Size;
                                 currentFilename = Path.Combine(_outputDir, $"chunk_{DateTime.Now:yyyyMMdd_HHmmss}.mp4");
-                                writer = new VideoWriter(currentFilename, FourCC.MP4V, _fps, new OpenCvSharp.Size(size.Width, size.Height));
+                                // Use lowercase 'mp4v' (0x7634706d) to avoid FFMPEG warning about 'MP4V' not being supported in mp4 container
+                                writer = new VideoWriter(currentFilename, new FourCC(0x7634706d), _fps, new OpenCvSharp.Size(size.Width, size.Height));
                                 chunkStart = DateTime.UtcNow;
                                 Logger.Info($"Started new chunk: {currentFilename}");
                             }

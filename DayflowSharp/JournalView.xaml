@@ -3,14 +3,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="clr-namespace:DayflowSharp.ViewModels"
     xmlns:locator="clr-namespace:DayflowSharp"
-    xmlns:converters="clr-namespace:DayflowSharp.Converters"
     Height="Auto" Width="Auto"
     locator:ViewModelLocator.AutoWireViewModel="True">
-
-    <UserControl.Resources>
-        <converters:ActivityTitleConverter x:Key="ActivityTitleConverter"/>
-        <converters:ActivitySummaryConverter x:Key="ActivitySummaryConverter"/>
-    </UserControl.Resources>
 
     <Grid Margin="12">
         <Grid.RowDefinitions>
@@ -46,6 +40,20 @@
 
             <GroupBox Header="活动列表" Grid.Column="0" Margin="0,0,8,0">
                 <ListBox ItemsSource="{Binding Chunks}" HorizontalContentAlignment="Stretch" BorderThickness="0">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}" />
+                            <Setter Property="ContextMenu">
+                                <Setter.Value>
+                                    <ContextMenu>
+                                        <MenuItem Header="删除" 
+                                                  Command="{Binding PlacementTarget.Tag.DeleteActivityCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" 
+                                                  CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                    </ContextMenu>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Margin="0,4">
@@ -54,8 +62,8 @@
                                     <Run Text=" "/>
                                     <Run Text="{Binding CategoryName}" Foreground="Gray"/>
                                 </TextBlock>
-                                <TextBlock Text="{Binding Converter={StaticResource ActivityTitleConverter}}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Converter={StaticResource ActivityTitleConverter}}"/>
-                                <TextBlock Text="{Binding Converter={StaticResource ActivitySummaryConverter}}" TextWrapping="Wrap" FontSize="11" Foreground="#666666" Margin="0,2,0,0"/>
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                                <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" FontSize="11" Foreground="#666666" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
