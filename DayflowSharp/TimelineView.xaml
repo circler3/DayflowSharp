@@ -10,40 +10,54 @@
 
     <UserControl.Resources>
         <conv:PathToUriConverter x:Key="PathToUri" />
+        <conv:ActivityTitleConverter x:Key="ActivityTitleConverter"/>
+        <conv:ActivitySummaryConverter x:Key="ActivitySummaryConverter"/>
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
 
         <DataTemplate DataType="{x:Type models:TimelineActivity}" x:Key="ActivityTemplate">
-            <Grid Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="8"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Rectangle Fill="{Binding CategoryColor}" Grid.Column="0" RadiusX="2" RadiusY="2"/>
-                <Border Grid.Column="1" BorderBrush="#DDD" BorderThickness="1" CornerRadius="6" Padding="8">
-                    <StackPanel>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding Start, StringFormat={}{0:HH:mm}}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                <TextBlock Text=" - " VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding End, StringFormat={}{0:HH:mm}}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding Title}" Margin="12,0,0,0"/>
-                            </StackPanel>
-                            <Button Grid.Column="1" Content="▼" Height="24" Padding="6,2" Command="{Binding DataContext.PlayActivityCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                        </Grid>
-                        <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Bold" Margin="0,6,0,2" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="{Binding CategoryName}" Foreground="#777" FontSize="12"/>
-                        <TextBlock Text="{Binding Summary}" Foreground="#34495E" TextWrapping="Wrap" Margin="0,2,0,2"/>
-                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                            <Button Content="播放" Padding="8,4" Command="{Binding DataContext.PlayActivityCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                            <Button Content="打开" Margin="8,0,0,0" Padding="8,4" Command="{Binding DataContext.OpenActivityFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+            <Border Margin="0,0,8,12" Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="6">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="6"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    
+                    <!-- Bookmark Strip -->
+                    <Border Grid.Column="0" Background="{Binding CategoryColor}" CornerRadius="5,0,0,5"/>
+                    
+                    <!-- Content -->
+                    <Grid Grid.Column="1" Margin="12,10,12,10">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Row 0: Time & Category -->
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
+                            <Border Background="{Binding CategoryColor}" CornerRadius="3" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding CategoryName}" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                            </Border>
+                            <TextBlock Text="{Binding Start, StringFormat={}{0:HH:mm}}" Foreground="#7F8C8D" FontSize="12" VerticalAlignment="Center"/>
+                            <TextBlock Text=" - " Foreground="#7F8C8D" FontSize="12" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding End, StringFormat={}{0:HH:mm}}" Foreground="#7F8C8D" FontSize="12" VerticalAlignment="Center"/>
                         </StackPanel>
-                    </StackPanel>
-                </Border>
-            </Grid>
+
+                        <!-- Row 1: Large Title -->
+                        <TextBlock Grid.Row="1" Text="{Binding ., Converter={StaticResource ActivityTitleConverter}}" FontSize="18" FontWeight="Bold" Foreground="#2C3E50" TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
+
+                        <!-- Row 2: Description -->
+                        <TextBlock Grid.Row="2" Text="{Binding ., Converter={StaticResource ActivitySummaryConverter}}" FontSize="13" Foreground="#7F8C8D" TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                        <!-- Row 3: Actions -->
+                        <StackPanel Grid.Row="3" Orientation="Horizontal">
+                            <Button Content="播放" Padding="10,4" Margin="0,0,8,0" Command="{Binding DataContext.PlayActivityCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                            <Button Content="打开文件夹" Padding="10,4" Command="{Binding DataContext.OpenActivityFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Border>
         </DataTemplate>
 
     </UserControl.Resources>

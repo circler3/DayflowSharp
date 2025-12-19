@@ -28,6 +28,9 @@ namespace DayflowSharp.ViewModels
         private string _summary = string.Empty;
 
         [ObservableProperty]
+        private string _userNotes = string.Empty;
+
+        [ObservableProperty]
         private DateTime selectedDate;
 
         partial void OnSelectedDateChanged(DateTime value)
@@ -37,95 +40,137 @@ namespace DayflowSharp.ViewModels
         }
 
         [RelayCommand]
+        private void Save()
+        {
+            _storage.SaveDailySummary(SelectedDate, Summary, UserNotes);
+        }
+
+        [RelayCommand]
         private void LoadForDate(DateTime date)
         {
             Chunks.Clear();
-            foreach (var c in _storage.GetChunksForDate(date))
+            var activities = _storage.GetActivitiesForDate(date).ToList();
+            foreach (var c in activities)
             {
-                Chunks.Add(new TimelineActivity { Path = c.path, Start = c.start, End = c.end });
+                Chunks.Add(c);
             }
-            Summary = $"{date:yyyy-MM-dd} ¹² {Chunks.Count} ¸öÆ¬¶Î¡£";
+
+            var summaryEntity = _storage.GetDailySummary(date);
+            if (summaryEntity != null)
+            {
+                Summary = summaryEntity.AiSummary ?? string.Empty;
+                UserNotes = summaryEntity.UserNotes ?? string.Empty;
+            }
+            else
+            {
+                Summary = $"{date:yyyy-MM-dd} å…± {Chunks.Count} ä¸ªç‰‡æ®µã€‚";
+                UserNotes = string.Empty;
+            }
+        }
+
+        private bool IsProductiveCategory(string categoryName)
+        {
+            if (string.IsNullOrWhiteSpace(categoryName)) return false;
+            // Simple heuristic for productive categories
+            var productive = new[] { "Work", "Coding", "Reading", "Study", "Writing", "Dev", "Project", "å·¥ä½œ", "ä»£ç ", "é˜…è¯»", "å­¦ä¹ ", "å†™ä½œ", "å¼€å‘", "é¡¹ç›®" };
+            return productive.Any(p => categoryName.Contains(p, StringComparison.OrdinalIgnoreCase));
         }
 
         [RelayCommand]
         private async System.Threading.Tasks.Task GenerateSummaryAsync()
         {
             var date = SelectedDate;
-            var chunks = _storage.GetChunksForDate(date).ToList(); // list of (string path, DateTime start, DateTime end)
+            var chunks = _storage.GetActivitiesForDate(date).ToList();
 
             Logger.Info($"Starting analysis generation for date {date:yyyy-MM-dd}. Chunks: {chunks.Count}");
 
-            // Build activities text similar to the Python example
+            if (chunks.Count == 0)
+            {
+                Summary = "ä»Šå¤©æ²¡æœ‰è®°å½•åˆ°æ´»åŠ¨ã€‚";
+                _storage.SaveDailySummary(date, Summary, UserNotes, 0, 0, 0, null);
+                return;
+            }
+
+            // 1. Calculate Statistics
+            double totalMinutes = chunks.Sum(c => (c.End - c.Start).TotalMinutes);
+            double totalHours = totalMinutes / 60.0;
+            int activityCount = chunks.Count;
+
+            // Calculate productive time
+            var productiveActivities = chunks.Where(c => IsProductiveCategory(c.CategoryName)).ToList();
+            double productiveMinutes = productiveActivities.Sum(c => (c.End - c.Start).TotalMinutes);
+            double productiveHours = productiveMinutes / 60.0;
+
+            // Category breakdown
+            var categoryBreakdown = chunks.GroupBy(c => !string.IsNullOrEmpty(c.CategoryName) ? c.CategoryName : "æœªåˆ†ç±»")
+                .Select(g => new { Category = g.Key, Minutes = g.Sum(c => (c.End - c.Start).TotalMinutes) })
+                .OrderByDescending(x => x.Minutes)
+                .ToList();
+            
+            var topCategory = categoryBreakdown.FirstOrDefault()?.Category ?? "æœªåˆ†ç±»";
+
+            // 2. Build Prompt
+            // Build activities text
             var activitiesTextList = chunks.Select((c, i) =>
             {
                 var idx = i + 1;
-                var startStr = c.start.ToString("HH:mm");
-                var durationMinutes = (c.end - c.start).TotalMinutes;
-                var categoryName = "Î´·ÖÀà";
-                var categoryEmoji = "??"; // simple placeholder emoji
-                var title = System.IO.Path.GetFileNameWithoutExtension(c.path) ?? c.path;
-                var summary = "ÎŞÏêÇé";
-                return $"{idx}. {startStr} - {categoryEmoji} {categoryName}: {title} ({durationMinutes:0}·ÖÖÓ)\n   {summary}";
+                var startStr = c.Start.ToString("HH:mm");
+                var durationMinutes = (c.End - c.Start).TotalMinutes;
+                var categoryName = !string.IsNullOrEmpty(c.CategoryName) ? c.CategoryName : "æœªåˆ†ç±»";
+                // Emoji heuristic could be added here, but for now just name
+                var title = !string.IsNullOrEmpty(c.Title) ? c.Title : (System.IO.Path.GetFileNameWithoutExtension(c.Path) ?? c.Path);
+                var summary = !string.IsNullOrEmpty(c.Summary) ? c.Summary : "æ— è¯¦æƒ…";
+                
+                return $"{idx}. {startStr} - {categoryName}: {title} ({durationMinutes:0}åˆ†é’Ÿ)\n   {summary}";
             }).ToList();
 
             var activities_list = string.Join("\n\n", activitiesTextList);
 
-            // Build stats
-            double totalMinutes = chunks.Sum(c => (c.end - c.start).TotalMinutes);
-            double totalHours = totalMinutes / 60.0;
-            int activityCount = chunks.Count;
-            double productiveHours = totalHours; // placeholder
-            var categoryBreakdown = chunks.GroupBy(c => "Î´·ÖÀà")
-                .Select(g => new { Category = g.Key, Minutes = g.Sum(c => (c.end - c.start).TotalMinutes) })
-                .OrderByDescending(x => x.Minutes)
-                .ToList();
-            var topCategory = categoryBreakdown.FirstOrDefault()?.Category ?? "Î´·ÖÀà";
-
+            // Build category text
             var categoryLines = categoryBreakdown.Select(cb =>
             {
                 var hours = cb.Minutes / 60.0;
                 var percentage = totalMinutes > 0 ? (cb.Minutes / totalMinutes * 100.0) : 0.0;
-                return $"  ? {cb.Category}: {hours:0.0}Ğ¡Ê± ({percentage:0}%)";
+                return $"  â€¢ {cb.Category}: {hours:0.0}å°æ—¶ ({percentage:0}%)";
             });
             var category_text = string.Join("\n", categoryLines);
 
-            // No user notes field in UI currently; leave empty
-            string user_notes_section = string.Empty;
-
-            // Build final prompt inspired by the provided Python sample
-            var promptSb = new System.Text.StringBuilder();
-            promptSb.AppendLine("ÇëÎªÒÔÏÂÒ»ÌìµÄ»î¶¯Éú³ÉÒ»·İ¸»ÓĞ¶´²ìÁ¦ºÍ¹ÄÀøĞÔµÄÃ¿ÈÕ×Ü½á¡£\n");
-            promptSb.AppendLine($"ÈÕÆÚ£º{date:yyyyÄêMMÔÂddÈÕ}\n");
-            promptSb.AppendLine("»î¶¯ÁĞ±í£º\n" + activities_list + "\n");
-            promptSb.AppendLine("Í³¼ÆÊı¾İ£º");
-            promptSb.AppendLine($"? ×Ü×·×ÙÊ±¼ä£º{totalHours:0.0}Ğ¡Ê±");
-            promptSb.AppendLine($"? Éú²úÊ±¼ä£¨½üËÆ£©£º{productiveHours:0.0}Ğ¡Ê±");
-            promptSb.AppendLine($"? »î¶¯ÊıÁ¿£º{activityCount}¸ö");
-            promptSb.AppendLine($"? Ö÷Òª·ÖÀà£º{topCategory}\n");
-            promptSb.AppendLine("·ÖÀàÊ±¼ä·Ö²¼£º\n" + category_text + "\n");
-            if (!string.IsNullOrWhiteSpace(user_notes_section))
+            var user_notes_section = "";
+            if (!string.IsNullOrWhiteSpace(UserNotes))
             {
-                promptSb.AppendLine("ÓÃ»§½ñÌì¼ÇÂ¼µÄ×Ü½á£º\n" + user_notes_section + "\n");
-            }
-            if (chunks.Count == 0)
-            {
-                promptSb.AppendLine("(µ±ÈÕÃ»ÓĞÂ¼ÆÁ¼ÇÂ¼)");
+                user_notes_section = $"\n\nç”¨æˆ·ä»Šå¤©è®°å½•çš„æ€»ç»“ï¼š\n{UserNotes}\n";
             }
 
-            promptSb.AppendLine("ÇëÉú³ÉÒ»·İÃ¿ÈÕ×Ü½á£¬°üÀ¨£º");
-            promptSb.AppendLine("1. ½ñÈÕ¸ÅÀÀ£ºÓÃ2-3¾ä»°×Ü½á½ñÌìµÄÖ÷Òª³É¾ÍºÍÍê³ÉµÄÈÎÎñ");
-            promptSb.AppendLine("2. Ê±¼ä·ÖÅä·ÖÎö£º·ÖÎöÊ±¼äÈçºÎ·ÖÅäÔÚ²»Í¬Àà±ğµÄ»î¶¯ÖĞ£¬Ö¸³öÖØµãÁìÓò");
-            promptSb.AppendLine("3. Éú²úÁ¦¶´²ì£ºÌá¹©¹ØÓÚ¹¤×÷Ä£Ê½¡¢×¨×¢¶ÈºÍĞ§ÂÊµÄ¶´²ì");
-            promptSb.AppendLine("4. ¼ò¶ÌÆÀ¼Û£ºÓÃÎÂÅ¯¡¢¹ÄÀøµÄÓïÆø¸ø³öÒ»¾ä»°ÆÀ¼Û£¬¿Ï¶¨½ñÌìµÄÅ¬Á¦»òÌá³ö¸Ä½ø½¨Òé\n");
+            var prompt = $@"è¯·ä¸ºä»¥ä¸‹ä¸€å¤©çš„æ´»åŠ¨ç”Ÿæˆä¸€ä»½å¯Œæœ‰æ´å¯ŸåŠ›å’Œé¼“åŠ±æ€§çš„æ¯æ—¥æ€»ç»“ã€‚
 
-            promptSb.AppendLine("ÒªÇó£º");
-            promptSb.AppendLine("- Ê¹ÓÃÓÑºÃ¡¢ÎÂÅ¯¡¢¹ÄÀøµÄÖĞÎÄÓïÆø");
-            promptSb.AppendLine("- ±£³Ö¼ò½àµ«¸»ÓĞ¶´²ìÁ¦");
-            promptSb.AppendLine("- Èç¹ûÓÃ»§Ìá¹©ÁË±Ê¼Ç£¬Òª½áºÏÓÃ»§µÄ·´Ë¼½øĞĞ·ÖÎö");
-            promptSb.AppendLine("- ÊÊµ±Ê¹ÓÃemojiÔö¼ÓÇ×ºÍÁ¦");
-            promptSb.AppendLine("- ×Ü½á³¤¶È¿ØÖÆÔÚ4-6¶Î»°Ö®ÄÚ");
+æ—¥æœŸï¼š{date:yyyyå¹´MMæœˆddæ—¥}
 
-            var composedPrompt = promptSb.ToString();
+æ´»åŠ¨åˆ—è¡¨ï¼š
+{activities_list}
+
+ç»Ÿè®¡æ•°æ®ï¼š
+â€¢ æ€»è¿½è¸ªæ—¶é—´ï¼š{totalHours:0.1}å°æ—¶
+â€¢ ç”Ÿäº§æ—¶é—´ï¼š{productiveHours:0.1}å°æ—¶
+â€¢ æ´»åŠ¨æ•°é‡ï¼š{activityCount}ä¸ª
+â€¢ ä¸»è¦åˆ†ç±»ï¼š{topCategory}
+
+åˆ†ç±»æ—¶é—´åˆ†å¸ƒï¼š
+{category_text}
+{user_notes_section}
+
+è¯·ç”Ÿæˆä¸€ä»½æ¯æ—¥æ€»ç»“ï¼ŒåŒ…æ‹¬ï¼š
+1. **ä»Šæ—¥æ¦‚è§ˆ**ï¼šç”¨2-3å¥è¯æ€»ç»“ä»Šå¤©çš„ä¸»è¦æˆå°±å’Œå®Œæˆçš„ä»»åŠ¡
+2. **æ—¶é—´åˆ†é…åˆ†æ**ï¼šåˆ†ææ—¶é—´å¦‚ä½•åˆ†é…åœ¨ä¸åŒç±»åˆ«çš„æ´»åŠ¨ä¸­ï¼ŒæŒ‡å‡ºé‡ç‚¹é¢†åŸŸ
+3. **ç”Ÿäº§åŠ›æ´å¯Ÿ**ï¼šæä¾›å…³äºå·¥ä½œæ¨¡å¼ã€ä¸“æ³¨åº¦å’Œæ•ˆç‡çš„æ´å¯Ÿ
+4. **ç®€çŸ­è¯„ä»·**ï¼šç”¨æ¸©æš–ã€é¼“åŠ±çš„è¯­æ°”ç»™å‡ºä¸€å¥è¯è¯„ä»·ï¼Œè‚¯å®šä»Šå¤©çš„åŠªåŠ›æˆ–æå‡ºæ”¹è¿›å»ºè®®
+
+è¦æ±‚ï¼š
+- ä½¿ç”¨å‹å¥½ã€æ¸©æš–ã€é¼“åŠ±çš„ä¸­æ–‡è¯­æ°”
+- ä¿æŒç®€æ´ä½†å¯Œæœ‰æ´å¯ŸåŠ›
+- å¦‚æœç”¨æˆ·æä¾›äº†ç¬”è®°ï¼Œè¦ç»“åˆç”¨æˆ·çš„åæ€è¿›è¡Œåˆ†æ
+- é€‚å½“ä½¿ç”¨emojiå¢åŠ äº²å’ŒåŠ›
+- æ€»ç»“é•¿åº¦æ§åˆ¶åœ¨4-6æ®µè¯ä¹‹å†…
+";
 
             try
             {
@@ -137,18 +182,26 @@ namespace DayflowSharp.ViewModels
 
                 Logger.Info($"Using AI provider '{providerName}' model '{model}' timeout {timeout}s");
 
-                var result = await provider.GenerateTextAsync(composedPrompt, model, timeout);
+                var result = await provider.GenerateTextAsync(prompt, model, timeout);
 
                 Summary = result;
                 Logger.Info($"Analysis generation succeeded for date {date:yyyy-MM-dd}. Result length: {result?.Length ?? 0}");
 
-                // Save daily summary (StorageService already handles exceptions internally)
-                _storage.SaveDailySummary(date, result);
+                // Save daily summary with stats
+                _storage.SaveDailySummary(
+                    date, 
+                    result, 
+                    UserNotes,
+                    (int)totalMinutes,
+                    (int)productiveMinutes,
+                    activityCount,
+                    topCategory
+                );
                 Logger.Info($"Saved daily summary for {date:yyyy-MM-dd} to database.");
             }
             catch (Exception ex)
             {
-                Summary = "Éú³ÉÊ§°Ü£º" + ex.Message;
+                Summary = "ç”Ÿæˆå¤±è´¥ï¼š" + ex.Message;
                 Logger.Error($"Analysis generation failed for date {date:yyyy-MM-dd}: {ex.Message}");
             }
         }

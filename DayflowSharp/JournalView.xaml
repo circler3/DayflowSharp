@@ -13,15 +13,16 @@
         </Grid.RowDefinitions>
 
         <StackPanel Orientation="Horizontal" Grid.Row="0" Margin="0,0,0,8">
-            <TextBlock Text="日记" FontSize="20" FontWeight="Bold"/>
-            <DatePicker Margin="12,0,0,0" SelectedDate="{Binding SelectedDate, Mode=TwoWay}"/>
-            <Button x:Name="GenerateBtn" Content="生成" Margin="12,0,0,0" Command="{Binding GenerateSummaryAsyncCommand}" Padding="8,4">
+            <TextBlock Text="日记" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
+            <DatePicker Margin="12,0,0,0" SelectedDate="{Binding SelectedDate, Mode=TwoWay}" VerticalAlignment="Center"/>
+            <Button Content="保存" Margin="12,0,0,0" Command="{Binding SaveCommand}" Padding="8,4"/>
+            <Button x:Name="GenerateBtn" Content="生成AI总结" Margin="12,0,0,0" Command="{Binding GenerateSummaryCommand}" Padding="8,4">
                 <Button.Style>
                     <Style TargetType="Button">
                         <Setter Property="IsEnabled" Value="True" />
-                        <Setter Property="Content" Value="生成" />
+                        <Setter Property="Content" Value="生成AI总结" />
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding GenerateSummaryAsyncCommand.IsRunning}" Value="True">
+                            <DataTrigger Binding="{Binding GenerateSummaryCommand.IsRunning}" Value="True">
                                 <Setter Property="IsEnabled" Value="False" />
                                 <Setter Property="Content" Value="生成中..." />
                             </DataTrigger>
@@ -33,18 +34,54 @@
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1*"/>
-                <ColumnDefinition Width="2*"/>
+                <ColumnDefinition Width="300"/>
+                <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <ListBox ItemsSource="{Binding Chunks}" Grid.Column="0" HorizontalContentAlignment="Stretch">
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding Start, StringFormat='{}{0:HH:mm}'}"/>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-            <TextBox Text="{Binding Summary}" Grid.Column="1" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MinHeight="200" AcceptsReturn="True"/>
+            <GroupBox Header="活动列表" Grid.Column="0" Margin="0,0,8,0">
+                <ListBox ItemsSource="{Binding Chunks}" HorizontalContentAlignment="Stretch" BorderThickness="0">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,4">
+                                <TextBlock>
+                                    <Run Text="{Binding Start, StringFormat='{}{0:HH:mm}'}" FontWeight="Bold"/>
+                                    <Run Text=" "/>
+                                    <Run Text="{Binding CategoryName}" Foreground="Gray"/>
+                                </TextBlock>
+                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </GroupBox>
+
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="2*"/>
+                </Grid.RowDefinitions>
+
+                <GroupBox Header="用户备注 (写下你的想法，AI将参考生成总结)" Grid.Row="0">
+                    <TextBox Text="{Binding UserNotes, UpdateSourceTrigger=PropertyChanged}" 
+                             TextWrapping="Wrap" 
+                             VerticalScrollBarVisibility="Auto" 
+                             AcceptsReturn="True" 
+                             BorderThickness="0"
+                             Padding="4"/>
+                </GroupBox>
+
+                <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" Background="Transparent"/>
+
+                <GroupBox Header="AI 每日总结" Grid.Row="2">
+                    <TextBox Text="{Binding Summary}" 
+                             TextWrapping="Wrap" 
+                             VerticalScrollBarVisibility="Auto" 
+                             IsReadOnly="True" 
+                             BorderThickness="0"
+                             Padding="4"/>
+                </GroupBox>
+            </Grid>
         </Grid>
     </Grid>
 </UserControl>

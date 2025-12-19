@@ -192,8 +192,15 @@ namespace DayflowSharp.Services
             }
         }
 
+        public DailySummaryEntity? GetDailySummary(DateTime date)
+        {
+            using var db = new AppDbContext(_baseDir);
+            return db.DailySummaries.FirstOrDefault(d => d.Date == date.Date);
+        }
+
         // Insert or update a daily summary record for the specified date
-        public void SaveDailySummary(DateTime date, string aiSummary)
+        public void SaveDailySummary(DateTime date, string? aiSummary, string? userNotes, 
+            int? totalMinutes = null, int? productiveMinutes = null, int? activityCount = null, string? topCategory = null)
         {
             try
             {
@@ -202,7 +209,13 @@ namespace DayflowSharp.Services
                 var existing = db.DailySummaries.FirstOrDefault(d => d.Date == day);
                 if (existing != null)
                 {
-                    existing.AiSummary = aiSummary;
+                    if (aiSummary != null) existing.AiSummary = aiSummary;
+                    if (userNotes != null) existing.UserNotes = userNotes;
+                    if (totalMinutes.HasValue) existing.TotalMinutes = totalMinutes.Value;
+                    if (productiveMinutes.HasValue) existing.ProductiveMinutes = productiveMinutes.Value;
+                    if (activityCount.HasValue) existing.ActivityCount = activityCount.Value;
+                    if (topCategory != null) existing.TopCategory = topCategory;
+                    
                     existing.UpdatedAt = DateTime.UtcNow;
                     db.DailySummaries.Update(existing);
                 }
@@ -212,6 +225,11 @@ namespace DayflowSharp.Services
                     {
                         Date = day,
                         AiSummary = aiSummary,
+                        UserNotes = userNotes,
+                        TotalMinutes = totalMinutes,
+                        ProductiveMinutes = productiveMinutes,
+                        ActivityCount = activityCount,
+                        TopCategory = topCategory,
                         CreatedAt = DateTime.UtcNow,
                         UpdatedAt = DateTime.UtcNow
                     };
@@ -219,7 +237,10 @@ namespace DayflowSharp.Services
                 }
                 db.SaveChanges();
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Error($"Failed to save daily summary: {ex.Message}");
+            }
         }
 
         // Update TimelineActivityEntity.Summary by timelapse path

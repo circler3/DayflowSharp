@@ -14,6 +14,12 @@ namespace DayflowSharp.Models
 
         // New fields populated from timeline_categories
         public string CategoryName { get; set; } = string.Empty;
-        public string CategoryColor { get; set; } = string.Empty;
+
+        private string _categoryColor = string.Empty;
+        public string CategoryColor 
+        { 
+            get => string.IsNullOrWhiteSpace(_categoryColor) ? "#DDDDDD" : _categoryColor; 
+            set => _categoryColor = value; 
+        }
     }
 }

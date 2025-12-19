@@ -1,5 +1,6 @@
 using DayflowSharp.Services;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Windows;
 using STimer = System.Timers.Timer;
@@ -129,7 +130,45 @@ namespace DayflowSharp
                         // Try to parse JSON output from model
                         try
                         {
-                            using var doc = System.Text.Json.JsonDocument.Parse(result);
+                            var json = result.Trim();
+                            // Handle markdown code blocks
+                            if (json.StartsWith("```"))
+                            {
+                                var lines = json.Split('\n');
+                                if (lines.Length > 1)
+                                {
+                                    // Remove first and last line if they are code fences
+                                    if (lines[0].Trim().StartsWith("```"))
+                                    {
+                                        json = string.Join("\n", lines.Skip(1));
+                                    }
+                                    // Re-check end after skip
+                                    var endTrimmed = json.TrimEnd();
+                                    if (endTrimmed.EndsWith("```"))
+                                    {
+                                        json = endTrimmed.Substring(0, endTrimmed.Length - 3);
+                                    }
+                                }
+                                // Also try simple substring if regex/split is too complex
+                                int start = json.IndexOf("{");
+                                int end = json.LastIndexOf("}");
+                                if (start >= 0 && end > start)
+                                {
+                                    json = json.Substring(start, end - start + 1);
+                                }
+                            }
+                            else if (!json.StartsWith("{") && json.Contains("{"))
+                            {
+                                // Try to find JSON object in text
+                                int start = json.IndexOf("{");
+                                int end = json.LastIndexOf("}");
+                                if (start >= 0 && end > start)
+                                {
+                                    json = json.Substring(start, end - start + 1);
+                                }
+                            }
+
+                            using var doc = System.Text.Json.JsonDocument.Parse(json);
                             var root = doc.RootElement;
                             string title = string.Empty;
                             string summary = string.Empty;
