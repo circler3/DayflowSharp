@@ -1,4 +1,5 @@
 using DayflowSharp.Services;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -13,6 +14,7 @@ namespace DayflowSharp
         private Config _config;
         private Services.ScreenRecorder? _recorder;
         private Services.StorageService? _storage;
+        private ObservableCollection<string> _logCollection = new ObservableCollection<string>();
 
         private STimer? _cleanupTimer;
 
@@ -292,7 +294,9 @@ namespace DayflowSharp
         {
             if (LogList != null)
             {
-                LogList.ItemsSource = Logger.GetAll();
+                var logs = Logger.GetAll();
+                _logCollection = new ObservableCollection<string>(logs);
+                LogList.ItemsSource = _logCollection;
                 if (LogList.Items.Count > 0)
                     LogList.ScrollIntoView(LogList.Items[LogList.Items.Count - 1]);
             }
@@ -305,14 +309,16 @@ namespace DayflowSharp
             {
                 if (LogList != null)
                 {
-                    var items = LogList.ItemsSource as string[] ?? new string[0];
-                    var newItems = items.Concat(new[] { line }).ToArray();
-                    if (newItems.Length > Logger.MaxLines)
+                    _logCollection.Add(line);
+                    while (_logCollection.Count > Logger.MaxLines)
                     {
-                        newItems = newItems.Skip(newItems.Length - Logger.MaxLines).ToArray();
+                        _logCollection.RemoveAt(0);
                     }
-                    LogList.ItemsSource = newItems;
-                    LogList.ScrollIntoView(LogList.Items[LogList.Items.Count - 1]);
+                    
+                    if (LogList.Items.Count > 0)
+                    {
+                        LogList.ScrollIntoView(LogList.Items[LogList.Items.Count - 1]);
+                    }
                 }
             }));
         }
@@ -320,10 +326,7 @@ namespace DayflowSharp
         private void ClearLogs_Click(object sender, RoutedEventArgs e)
         {
             Logger.Clear();
-            if (LogList != null)
-            {
-                LogList.ItemsSource = Array.Empty<string>();
-            }
+            _logCollection.Clear();
         }
 
         private void SaveLogs_Click(object sender, RoutedEventArgs e)
@@ -351,7 +354,10 @@ namespace DayflowSharp
             Func<bool> isIdle = () => _config.Recording.IgnoreIdle && Services.IdleService.IsIdle(_config.Recording.IdleThresholdSeconds);
             _recorder = new Services.ScreenRecorder(outDir, _config.Recording.Fps, _config.Recording.ChunkDurationSeconds, isIdle);
             _recorder.OnChunkSaved = (path, start, end) => _storage?.SaveChunkRecord(path, start, end);
-            _recorder.OnIdleDeleted = (utcNow) => { UpdateDashboard(); };
+            _recorder.OnIdleDeleted = (utcNow) => 
+            {
+                Dispatcher.BeginInvoke(new Action(() => UpdateDashboard()));
+            };
             _recorder.Start();
 
             // Start periodic cleanup hourly
@@ -405,7 +411,7 @@ namespace DayflowSharp
     }
 
     public record RecordingConfig(double Fps = 0.2, int ChunkDurationSeconds = 15, int RetentionDays = 3, string VideoQuality = "medium", bool IgnoreIdle = true, int IdleThresholdSeconds = 300);
-    public record AnalysisConfig(string Provider = "gemini", string ModelName = "gemini-2.5-flash", string DailySummaryModelName = "gemini-2.0-flash-lite", int AnalysisIntervalMinutes = 15, int ContextWindowMinutes = 60, bool AutoCategorize = true, bool AutoDailySummary = true, string DailySummaryTime = "22:00", int LlmTimeoutSeconds = 120);
+    public record AnalysisConfig(string Provider = "ollama", string ModelName = "qwen3-vl:8b", string DailySummaryModelName = "qwen3-vl:8b", int AnalysisIntervalMinutes = 15, int ContextWindowMinutes = 60, bool AutoCategorize = true, bool AutoDailySummary = true, string DailySummaryTime = "22:00", int LlmTimeoutSeconds = 120);
     public record UIConfig(string Theme = "light", string Language = "en", bool ShowNotifications = true, bool MinimizeToTray = true);
 
     public class Config

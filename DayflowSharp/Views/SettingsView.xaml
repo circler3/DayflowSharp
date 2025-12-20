@@ -5,101 +5,170 @@
              xmlns:vm="clr-namespace:DayflowSharp.ViewModels"
              xmlns:locator="clr-namespace:DayflowSharp"
              locator:ViewModelLocator.AutoWireViewModel="True">
-    <!-- DataContext is provided by DI in code-behind at runtime if available, otherwise AutoWireViewModel will attempt fallback -->
-    <ScrollViewer>
-        <Grid Margin="16">
+    
+    <UserControl.Resources>
+        <Style TargetType="GroupBox">
+            <Setter Property="Margin" Value="0,0,0,16"/>
+            <Setter Property="Padding" Value="12"/>
+            <Setter Property="BorderBrush" Value="#E0E0E0"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="HeaderTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" FontWeight="Bold" FontSize="16" Foreground="#2C3E50" Margin="0,0,0,4"/>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Padding" Value="4"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Padding" Value="4"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="CheckBox">
+            <Setter Property="Margin" Value="0,8,0,0"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid Margin="20">
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/> <!-- Header -->
+                <RowDefinition Height="Auto"/> <!-- Recording -->
+                <RowDefinition Height="Auto"/> <!-- Analysis -->
+                <RowDefinition Height="Auto"/> <!-- UI -->
+                <RowDefinition Height="Auto"/> <!-- Save -->
             </Grid.RowDefinitions>
 
-            <!-- Recording -->
-            <StackPanel Grid.Row="0">
-                <TextBlock Text="录制设置" FontWeight="Bold"/>
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <TextBlock Text="FPS" VerticalAlignment="Center"/>
-                    <TextBox Width="80" Margin="8,0,0,0" Text="{Binding Fps, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                    <TextBlock Text="Chunk 秒" VerticalAlignment="Center" Margin="16,0,0,0"/>
-                    <TextBox Width="80" Margin="8,0,0,0" Text="{Binding ChunkDurationSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                    <TextBlock Text="保留天数" VerticalAlignment="Center" Margin="16,0,0,0"/>
-                    <TextBox Width="80" Margin="8,0,0,0" Text="{Binding RetentionDays, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <TextBlock Text="视频质量" VerticalAlignment="Center"/>
-                    <ComboBox Width="120" Margin="8,0,0,0" SelectedValuePath="Content" SelectedValue="{Binding VideoQuality, Mode=TwoWay}">
-                        <ComboBoxItem Content="low" />
-                        <ComboBoxItem Content="medium" />
-                        <ComboBoxItem Content="high" />
-                    </ComboBox>
-                </StackPanel>
-                <CheckBox Content="闲置时不记录" Margin="0,6,0,0" IsChecked="{Binding IgnoreIdle, Mode=TwoWay}"/>
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="闲置阈值(秒)" VerticalAlignment="Center"/>
-                    <TextBox Width="80" Margin="8,0,0,0" Text="{Binding IdleThresholdSeconds, Mode=TwoWay}"/>
-                </StackPanel>
-            </StackPanel>
+            <TextBlock Grid.Row="0" Text="设置" FontSize="28" FontWeight="Bold" Margin="0,0,0,20"/>
 
-            <!-- Analysis -->
-            <StackPanel Grid.Row="1" Margin="0,12,0,0">
-                <TextBlock Text="分析设置" FontWeight="Bold"/>
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <TextBlock Text="提供商" VerticalAlignment="Center"/>
-                    <ComboBox Width="180" Margin="8,0,0,0" SelectedValuePath="Content" SelectedValue="{Binding AnalysisProvider, Mode=TwoWay}">
-                        <ComboBoxItem Content="gemini" />
-                        <ComboBoxItem Content="openai" />
-                        <ComboBoxItem Content="ollama" />
-                    </ComboBox>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <TextBlock Text="视频分析模型" VerticalAlignment="Center"/>
-                    <TextBox Width="200" Margin="8,0,0,0" Text="{Binding ModelName, Mode=TwoWay}"/>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <TextBlock Text="每日总结模型" VerticalAlignment="Center"/>
-                    <TextBox Width="200" Margin="8,0,0,0" Text="{Binding DailySummaryModelName, Mode=TwoWay}"/>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <TextBlock Text="分析间隔(分钟)" VerticalAlignment="Center"/>
-                    <TextBox Width="80" Margin="8,0,0,0" Text="{Binding AnalysisIntervalMinutes, Mode=TwoWay}"/>
-                    <TextBlock Text="上下文窗口(分钟)" VerticalAlignment="Center" Margin="16,0,0,0"/>
-                    <TextBox Width="80" Margin="8,0,0,0" Text="{Binding ContextWindowMinutes, Mode=TwoWay}"/>
-                </StackPanel>
-                <CheckBox Content="自动分类" Margin="0,6,0,0" IsChecked="{Binding AutoCategorize, Mode=TwoWay}"/>
-                <CheckBox Content="自动每日总结" Margin="0,6,0,0" IsChecked="{Binding AutoDailySummary, Mode=TwoWay}"/>
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <TextBlock Text="每日总结时间(HH:MM)" VerticalAlignment="Center"/>
-                    <TextBox Width="100" Margin="8,0,0,0" Text="{Binding DailySummaryTime, Mode=TwoWay}"/>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <TextBlock Text="LLM 超时(秒)" VerticalAlignment="Center"/>
-                    <TextBox Width="100" Margin="8,0,0,0" Text="{Binding LlmTimeoutSeconds, Mode=TwoWay}"/>
-                </StackPanel>
-            </StackPanel>
+            <!-- Recording Settings -->
+            <GroupBox Grid.Row="1" Header="录制设置">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        
+                        <TextBlock Grid.Column="0" Text="FPS:"/>
+                        <TextBox Grid.Column="1" Text="{Binding Fps, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,16,0"/>
+                        
+                        <TextBlock Grid.Column="2" Text="切片时长(秒):"/>
+                        <TextBox Grid.Column="3" Text="{Binding ChunkDurationSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,16,0"/>
+                        
+                        <TextBlock Grid.Column="4" Text="保留天数:"/>
+                        <TextBox Grid.Column="5" Text="{Binding RetentionDays, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                    </Grid>
 
-            <!-- UI -->
-            <StackPanel Grid.Row="2" Margin="0,12,0,0">
-                <TextBlock Text="界面设置" FontWeight="Bold"/>
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <TextBlock Text="主题" VerticalAlignment="Center"/>
-                    <ComboBox Width="120" Margin="8,0,0,0" SelectedValuePath="Content" SelectedValue="{Binding Theme, Mode=TwoWay}">
-                        <ComboBoxItem Content="light" />
-                        <ComboBoxItem Content="dark" />
-                    </ComboBox>
-                    <TextBlock Text="语言" VerticalAlignment="Center" Margin="16,0,0,0"/>
-                    <ComboBox Width="120" Margin="8,0,0,0" SelectedValuePath="Content" SelectedValue="{Binding Language, Mode=TwoWay}">
-                        <ComboBoxItem Content="zh" />
-                        <ComboBoxItem Content="en" />
-                    </ComboBox>
-                </StackPanel>
-                <CheckBox Content="显示通知" Margin="0,6,0,0" IsChecked="{Binding ShowNotifications, Mode=TwoWay}"/>
-                <CheckBox Content="最小化到托盘" Margin="0,6,0,0" IsChecked="{Binding MinimizeToTray, Mode=TwoWay}"/>
-            </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBlock Text="视频质量:" Width="80"/>
+                        <ComboBox Width="150" SelectedValuePath="Content" SelectedValue="{Binding VideoQuality, Mode=TwoWay}">
+                            <ComboBoxItem Content="low" />
+                            <ComboBoxItem Content="medium" />
+                            <ComboBoxItem Content="high" />
+                        </ComboBox>
+                    </StackPanel>
 
-            <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,16,0,0">
-                <Button Content="保存" Width="120" Command="{Binding SaveCommand}"/>
-            </StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <CheckBox Content="闲置时不记录" IsChecked="{Binding IgnoreIdle, Mode=TwoWay}" Margin="0,0,16,0"/>
+                        <TextBlock Text="闲置阈值(秒):" Margin="0,0,8,0"/>
+                        <TextBox Width="60" Text="{Binding IdleThresholdSeconds, Mode=TwoWay}"/>
+                    </StackPanel>
+                </StackPanel>
+            </GroupBox>
+
+            <!-- Analysis Settings -->
+            <GroupBox Grid.Row="2" Header="分析设置">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="100"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="AI 提供商:" Margin="0,0,0,8"/>
+                        <ComboBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,8" SelectedValuePath="Content" SelectedValue="{Binding AnalysisProvider, Mode=TwoWay}">
+                            <ComboBoxItem Content="gemini" />
+                            <ComboBoxItem Content="openai" />
+                            <ComboBoxItem Content="ollama" />
+                        </ComboBox>
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="视频模型:" Margin="0,0,0,8"/>
+                        <TextBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" Text="{Binding ModelName, Mode=TwoWay}"/>
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="总结模型:" Margin="0,0,0,8"/>
+                        <TextBox Grid.Row="2" Grid.Column="1" Margin="0,0,0,8" Text="{Binding DailySummaryModelName, Mode=TwoWay}"/>
+                        
+                        <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal">
+                            <TextBlock Text="分析间隔(分):"/>
+                            <TextBox Width="60" Text="{Binding AnalysisIntervalMinutes, Mode=TwoWay}" Margin="0,0,16,0"/>
+                            
+                            <TextBlock Text="上下文(分):"/>
+                            <TextBox Width="60" Text="{Binding ContextWindowMinutes, Mode=TwoWay}" Margin="0,0,16,0"/>
+                            
+                            <TextBlock Text="LLM超时(秒):"/>
+                            <TextBox Width="60" Text="{Binding LlmTimeoutSeconds, Mode=TwoWay}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <WrapPanel Margin="0,8,0,0">
+                        <CheckBox Content="自动分类" IsChecked="{Binding AutoCategorize, Mode=TwoWay}" Margin="0,0,20,0"/>
+                        <CheckBox Content="自动每日总结" IsChecked="{Binding AutoDailySummary, Mode=TwoWay}" Margin="0,0,20,0"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,8,0,0">
+                            <TextBlock Text="总结时间(HH:MM):"/>
+                            <TextBox Width="80" Text="{Binding DailySummaryTime, Mode=TwoWay}"/>
+                        </StackPanel>
+                    </WrapPanel>
+                </StackPanel>
+            </GroupBox>
+
+            <!-- UI Settings -->
+            <GroupBox Grid.Row="3" Header="界面设置">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBlock Text="主题:" Width="60"/>
+                        <ComboBox Width="120" Margin="0,0,20,0" SelectedValuePath="Content" SelectedValue="{Binding Theme, Mode=TwoWay}">
+                            <ComboBoxItem Content="light" />
+                            <ComboBoxItem Content="dark" />
+                        </ComboBox>
+
+                        <TextBlock Text="语言:" Width="60"/>
+                        <ComboBox Width="120" SelectedValuePath="Content" SelectedValue="{Binding Language, Mode=TwoWay}">
+                            <ComboBoxItem Content="zh" />
+                            <ComboBoxItem Content="en" />
+                        </ComboBox>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal">
+                        <CheckBox Content="显示通知" IsChecked="{Binding ShowNotifications, Mode=TwoWay}" Margin="0,0,20,0"/>
+                        <CheckBox Content="最小化到托盘" IsChecked="{Binding MinimizeToTray, Mode=TwoWay}"/>
+                    </StackPanel>
+                </StackPanel>
+            </GroupBox>
+
+            <!-- Save Button -->
+            <Button Grid.Row="4" Content="保存设置" Command="{Binding SaveCommand}" 
+                    HorizontalAlignment="Right" Padding="24,10" FontSize="16" Margin="0,10,0,0"/>
         </Grid>
     </ScrollViewer>
 </UserControl>

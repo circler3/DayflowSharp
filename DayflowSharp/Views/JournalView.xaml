@@ -12,32 +12,36 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <StackPanel Orientation="Horizontal" Grid.Row="0" Margin="0,0,0,8">
-            <TextBlock Text="日记" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
-            <Button Content="◀ 前一天" Command="{Binding PrevDayCommand}" Margin="12,0,0,0" Padding="8,4"/>
-            <DatePicker Margin="6,0,0,0" SelectedDate="{Binding SelectedDate, Mode=TwoWay}" VerticalAlignment="Center"/>
-            <Button Content="后一天 ▶" Command="{Binding NextDayCommand}" Margin="6,0,0,0" Padding="8,4"/>
-            <Button Content="今天" Command="{Binding TodayCommand}" Margin="6,0,0,0" Padding="8,4"/>
-            <Button Content="保存" Margin="12,0,0,0" Command="{Binding SaveCommand}" Padding="8,4"/>
-            <Button x:Name="GenerateBtn" Content="生成AI总结" Margin="12,0,0,0" Command="{Binding GenerateSummaryCommand}" Padding="8,4">
-                <Button.Style>
-                    <Style TargetType="Button">
-                        <Setter Property="IsEnabled" Value="True" />
-                        <Setter Property="Content" Value="生成AI总结" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding GenerateSummaryCommand.IsRunning}" Value="True">
-                                <Setter Property="IsEnabled" Value="False" />
-                                <Setter Property="Content" Value="生成中..." />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Button.Style>
-            </Button>
-        </StackPanel>
+        <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,12">
+            <TextBlock Text="日记" FontSize="28" FontWeight="Bold" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+            
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                <Button Content="◀ 前一天" Command="{Binding PrevDayCommand}" Margin="0,0,8,0" Padding="12,6" FontSize="14"/>
+                <DatePicker Margin="0,0,8,0" SelectedDate="{Binding SelectedDate, Mode=TwoWay}" VerticalAlignment="Center" FontSize="14" VerticalContentAlignment="Center"/>
+                <Button Content="后一天 ▶" Command="{Binding NextDayCommand}" Margin="0,0,8,0" Padding="12,6" FontSize="14"/>
+                <Button Content="今天" Command="{Binding TodayCommand}" Margin="0,0,8,0" Padding="12,6" FontSize="14"/>
+                <Button Content="保存" Margin="0,0,8,0" Command="{Binding SaveCommand}" Padding="12,6" FontSize="14"/>
+                <Button x:Name="GenerateBtn" Content="生成AI总结" Command="{Binding GenerateSummaryCommand}" Padding="12,6" FontSize="14">
+                    <Button.Style>
+                        <Style TargetType="Button">
+                            <Setter Property="IsEnabled" Value="True" />
+                            <Setter Property="Content" Value="生成AI总结" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding GenerateSummaryCommand.IsRunning}" Value="True">
+                                    <Setter Property="IsEnabled" Value="False" />
+                                    <Setter Property="Content" Value="生成中..." />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </StackPanel>
+        </DockPanel>
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="300"/>
+                <ColumnDefinition Width="5"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
@@ -75,7 +79,9 @@
                 </ListBox>
             </GroupBox>
 
-            <Grid Grid.Column="1">
+            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="#F0F0F0"/>
+
+            <Grid Grid.Column="2">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
@@ -91,7 +97,7 @@
                              Padding="4"/>
                 </GroupBox>
 
-                <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" Background="Transparent"/>
+                <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" Background="#F0F0F0"/>
 
                 <GroupBox Header="AI 每日总结" Grid.Row="2">
                     <TextBox Text="{Binding Summary}" 

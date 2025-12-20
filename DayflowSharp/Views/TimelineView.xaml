@@ -67,16 +67,16 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,8">
+        <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,12">
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                <TextBlock Text="时间轴" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
+                <TextBlock Text="时间轴" FontSize="28" FontWeight="Bold" VerticalAlignment="Center"/>
             </StackPanel>
 
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                <Button Content="◀ 前一天" Command="{Binding PrevDayCommand}" Margin="0,0,6,0" Padding="8,4"/>
-                <DatePicker SelectedDate="{Binding SelectedDate, Mode=TwoWay}" Margin="0,0,6,0"/>
-                <Button Content="后一天 ▶" Command="{Binding NextDayCommand}" Margin="0,0,6,0" Padding="8,4"/>
-                <Button Content="今天" Command="{Binding TodayCommand}" Padding="8,4"/>
+                <Button Content="◀ 前一天" Command="{Binding PrevDayCommand}" Margin="0,0,8,0" Padding="12,6" FontSize="14"/>
+                <DatePicker SelectedDate="{Binding SelectedDate, Mode=TwoWay}" Margin="0,0,8,0" FontSize="14" VerticalContentAlignment="Center"/>
+                <Button Content="后一天 ▶" Command="{Binding NextDayCommand}" Margin="0,0,8,0" Padding="12,6" FontSize="14"/>
+                <Button Content="今天" Command="{Binding TodayCommand}" Padding="12,6" FontSize="14"/>
             </StackPanel>
         </DockPanel>
 
@@ -84,6 +84,7 @@
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="3*"/>
+                <ColumnDefinition Width="5"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
@@ -119,8 +120,10 @@
                 </ListBox.ItemContainerStyle>
             </ListBox>
 
+            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="#F0F0F0"/>
+
             <!-- Preview panel (still partially view-level) -->
-            <Border Grid.Column="1" Margin="8,0,0,0" BorderBrush="#DDD" BorderThickness="1" CornerRadius="6" Padding="8">
+            <Border Grid.Column="2" Margin="8,0,0,0" BorderBrush="#DDD" BorderThickness="1" CornerRadius="6" Padding="8">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>

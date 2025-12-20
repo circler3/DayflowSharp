@@ -61,7 +61,7 @@ namespace DayflowSharp.ViewModels
 
         // Analysis properties
         [ObservableProperty]
-        private string analysisProvider = "gemini";
+        private string analysisProvider = "ollama";
 
         [ObservableProperty]
         private string modelName = string.Empty;
