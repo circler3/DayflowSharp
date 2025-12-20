@@ -1,11 +1,14 @@
 using System;
 using System.Windows;
 using System.Reflection;
+using System.Collections.Concurrent;
 
 namespace DayflowSharp
 {
     public static class ViewModelLocator
     {
+        private static readonly ConcurrentDictionary<Type, Type?> _viewModelTypeCache = new();
+
         public static readonly DependencyProperty AutoWireViewModelProperty = DependencyProperty.RegisterAttached(
             "AutoWireViewModel",
             typeof(bool),
@@ -21,6 +24,14 @@ namespace DayflowSharp
             if ((bool)e.NewValue == false) return;
 
             var viewType = view.GetType();
+
+            if (_viewModelTypeCache.TryGetValue(viewType, out var cachedVmType))
+            {
+                if (cachedVmType == null) return;
+                TrySetDataContext(view, cachedVmType);
+                return;
+            }
+
             var viewName = viewType.Name; // e.g., TimelineView
 
             var candidates = new[] {
@@ -49,8 +60,15 @@ namespace DayflowSharp
                 }
             }
 
+            _viewModelTypeCache[viewType] = vmType;
+
             if (vmType == null) return;
 
+            TrySetDataContext(view, vmType);
+        }
+
+        private static void TrySetDataContext(FrameworkElement view, Type vmType)
+        {
             object? vm = null;
 
             if (System.Windows.Application.Current is App app && app.Services != null)

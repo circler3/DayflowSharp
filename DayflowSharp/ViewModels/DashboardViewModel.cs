@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using DayflowSharp.Services;
 using LiveCharts;
 using LiveCharts.Wpf;
@@ -44,15 +45,20 @@ namespace DayflowSharp.ViewModels
     {
         private readonly StorageService _storage;
 
-        public DashboardViewModel(StorageService storage)
+        private readonly IMessenger? _messenger;
+
+        public DashboardViewModel(StorageService storage, IMessenger messenger)
         {
             _storage = storage;
+            _messenger = messenger;
             CategoryStats = new ObservableCollection<CategoryStat>();
             ProjectStats = new ObservableCollection<CategoryStat>();
             AppStats = new ObservableCollection<CategoryStat>();
             
             TrendSeries = new SeriesCollection();
             YFormatter = value => value.ToString("F1");
+
+            _messenger.Register<DashboardRefreshMessage>(this, (_, __) => Refresh());
             
             Refresh();
         }

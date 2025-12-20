@@ -1,0 +1,314 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using STimer = System.Timers.Timer;
+
+namespace DayflowSharp.Services
+{
+    public sealed class AnalysisSchedulerService : IDisposable
+    {
+        private readonly StorageService _storage;
+
+        private STimer? _analysisTimer;
+        private DateTime? _lastAnalysisRun;
+
+        private readonly SemaphoreSlim _runGate = new(1, 1);
+        private CancellationTokenSource? _cts;
+
+        public AnalysisSchedulerService(StorageService storage)
+        {
+            _storage = storage;
+        }
+
+        public void Start()
+        {
+            if (_analysisTimer != null) return;
+
+            _cts = new CancellationTokenSource();
+
+            // Run check every 30 seconds
+            _analysisTimer = new STimer(30_000);
+            _analysisTimer.AutoReset = true;
+            _analysisTimer.Elapsed += (_, __) => TryStartTick();
+            _analysisTimer.Start();
+        }
+
+        private void TryStartTick()
+        {
+            var cts = _cts;
+            if (cts == null || cts.IsCancellationRequested) return;
+
+            // Avoid overlapping timer ticks.
+            if (!_runGate.Wait(0)) return;
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await TickAsync(cts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // expected on shutdown
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error("Analysis timer error: " + ex.Message);
+                }
+                finally
+                {
+                    _runGate.Release();
+                }
+            }, CancellationToken.None);
+        }
+
+        private async Task TickAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var cfg = SafeLoadConfig();
+            if (cfg.Analysis == null) return;
+
+            var interval = cfg.Analysis.AnalysisIntervalMinutes;
+            if (interval <= 0) return;
+
+            var now = DateTime.Now;
+            if (_lastAnalysisRun != null && (now - _lastAnalysisRun.Value).TotalMinutes < interval) return;
+
+            Logger.Info($"Scheduled analysis triggered at {now:yyyy-MM-dd HH:mm:ss}");
+            await GenerateAndSaveAnalysisAsync(cancellationToken).ConfigureAwait(false);
+            _lastAnalysisRun = DateTime.Now;
+        }
+
+        private static Config SafeLoadConfig()
+        {
+            try { return Config.Load(); }
+            catch { return new Config(); }
+        }
+
+        private async Task GenerateAndSaveAnalysisAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+            cancellationToken.ThrowIfCancellationRequested();
+
+                var date = DateTime.Today;
+                var unanalyzedChunks = _storage.GetUnanalyzedChunks(date);
+                Logger.Info($"[Scheduled Analysis] Found {unanalyzedChunks.Count} unanalyzed chunks for {date:yyyy-MM-dd}");
+
+                if (!unanalyzedChunks.Any()) return;
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+                var cfg = SafeLoadConfig();
+                var providerName = cfg.Analysis.Provider;
+                var provider = Services.AI.ProviderFactory.Create(providerName);
+                var model = cfg.Analysis.ModelName;
+                var timeout = cfg.Analysis.LlmTimeoutSeconds;
+
+                // Group chunks into sessions (e.g. max 15 minutes or break > 1 min)
+                var sessions = new List<List<Models.RecordingChunkEntity>>();
+                var currentSession = new List<Models.RecordingChunkEntity>();
+
+                foreach (var chunk in unanalyzedChunks)
+                {
+                    if (currentSession.Count == 0)
+                    {
+                        currentSession.Add(chunk);
+                    }
+                    else
+                    {
+                        var last = currentSession.Last();
+                        var gap = (chunk.StartTime - last.EndTime).TotalMinutes;
+                        var sessionDuration = (last.EndTime - currentSession.First().StartTime).TotalMinutes;
+
+                        if (gap > 1.0 || sessionDuration >= 15.0)
+                        {
+                            sessions.Add(currentSession);
+                            currentSession = new List<Models.RecordingChunkEntity>();
+                        }
+                        currentSession.Add(chunk);
+                    }
+                }
+                if (currentSession.Count > 0) sessions.Add(currentSession);
+
+                Logger.Info($"[Scheduled Analysis] Grouped into {sessions.Count} sessions for analysis.");
+
+                foreach (var session in sessions)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await AnalyzeSessionAsync(session, provider, model, timeout);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // expected on shutdown
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Scheduled Analysis] Error: {ex.Message}");
+            }
+        }
+
+        private async Task AnalyzeSessionAsync(
+            List<Models.RecordingChunkEntity> session,
+            Services.AI.IAIProvider provider,
+            string model,
+            int timeout)
+        {
+            try
+            {
+                var firstChunk = session.First();
+                var lastChunk = session.Last();
+                var startTime = firstChunk.StartTime;
+                var endTime = lastChunk.EndTime;
+                var duration = (endTime - startTime).TotalMinutes;
+
+                var selectedChunks = new List<Models.RecordingChunkEntity>();
+                if (session.Count <= 3)
+                {
+                    selectedChunks.AddRange(session);
+                }
+                else
+                {
+                    selectedChunks.Add(session.First());
+                    selectedChunks.Add(session[session.Count / 2]);
+                    selectedChunks.Add(session.Last());
+                }
+
+                var imagesBase64 = new List<string>();
+                foreach (var chunk in selectedChunks)
+                {
+                    var frames = VideoFrameExtractor.ExtractFramesBase64(chunk.FilePath, 1);
+                    if (frames.Any()) imagesBase64.Add(frames.First());
+                }
+
+                var basePrompt = Services.AI.PromptTemplates.GetActivityAnalysisPrompt();
+                var sb = new System.Text.StringBuilder();
+                sb.AppendLine(basePrompt);
+                sb.AppendLine($"开始: {startTime:yyyy-MM-dd HH:mm:ss}");
+                sb.AppendLine($"结束: {endTime:yyyy-MM-dd HH:mm:ss}");
+                sb.AppendLine($"时长: {duration:N1} 分钟");
+                sb.AppendLine($"上下文: {firstChunk.FilePath} (等 {session.Count} 个片段)");
+
+                var prompt = sb.ToString();
+                Logger.Info($"[Scheduled Analysis] Analyzing session {startTime:HH:mm}-{endTime:HH:mm} ({session.Count} chunks, {imagesBase64.Count} frames)");
+
+                var result = await provider.GenerateTextAsync(prompt, model, timeout, imagesBase64);
+                if (string.IsNullOrWhiteSpace(result))
+                {
+                    Logger.Warn($"[Scheduled Analysis] Empty result for session {startTime}");
+                    return;
+                }
+
+                try
+                {
+                    var json = ExtractJsonObject(result);
+
+                    using var doc = JsonDocument.Parse(json);
+                    var root = doc.RootElement;
+
+                    string title = "";
+                    string summary = "";
+                    string categoryRaw = "";
+                    string? tags = null;
+                    int? productivityScore = null;
+                    string? projectName = null;
+                    string? appNames = null;
+
+                    if (root.ValueKind == JsonValueKind.Object)
+                    {
+                        if (root.TryGetProperty("title", out var t)) title = t.GetString() ?? "";
+                        if (root.TryGetProperty("summary", out var s)) summary = s.GetString() ?? "";
+                        if (root.TryGetProperty("category", out var c)) categoryRaw = c.GetString() ?? "";
+
+                        if (root.TryGetProperty("tags", out var tg) && tg.ValueKind == JsonValueKind.Array)
+                            tags = tg.GetRawText();
+
+                        if (root.TryGetProperty("productivity_score", out var ps)
+                            && ps.ValueKind == JsonValueKind.Number
+                            && ps.TryGetInt32(out var score))
+                            productivityScore = score;
+
+                        if (root.TryGetProperty("project_name", out var pn)) projectName = pn.GetString();
+
+                        if (root.TryGetProperty("app_names", out var an) && an.ValueKind == JsonValueKind.Array)
+                            appNames = an.GetRawText();
+                    }
+
+                    if (string.IsNullOrWhiteSpace(title)) title = "未命名活动";
+
+                    var category = Services.AI.PromptTemplates.ParseCategory(categoryRaw);
+
+                    _storage.SaveActivityAnalysis(firstChunk.FilePath, title, summary, category, startTime, endTime, tags, productivityScore, projectName, appNames);
+                    Logger.Info($"[Scheduled Analysis] Saved analysis for session {startTime:HH:mm}");
+                }
+                catch (Exception parseEx)
+                {
+                    Logger.Error($"[Scheduled Analysis] Failed to parse JSON: {parseEx.Message}");
+                    _storage.SaveActivityAnalysis(firstChunk.FilePath, "分析结果(非JSON)", result.Trim(), "其他", startTime, endTime);
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Scheduled Analysis] Failed to analyze session: {ex.Message}");
+            }
+        }
+
+        private static string ExtractJsonObject(string text)
+        {
+            var json = text.Trim();
+
+            // Handle markdown code fences
+            if (json.StartsWith("```"))
+            {
+                var lines = json.Split('\n');
+                if (lines.Length > 1)
+                {
+                    if (lines[0].Trim().StartsWith("```"))
+                    {
+                        json = string.Join("\n", lines.Skip(1));
+                    }
+
+                    var endTrimmed = json.TrimEnd();
+                    if (endTrimmed.EndsWith("```"))
+                    {
+                        json = endTrimmed.Substring(0, endTrimmed.Length - 3);
+                    }
+                }
+            }
+
+            // Find first JSON object
+            if (!json.StartsWith("{") && json.Contains("{"))
+            {
+                var start = json.IndexOf("{", StringComparison.Ordinal);
+                var end = json.LastIndexOf("}", StringComparison.Ordinal);
+                if (start >= 0 && end > start)
+                    json = json.Substring(start, end - start + 1);
+            }
+
+            if (json.StartsWith("{")) return json;
+
+            // last resort: attempt to extract braces even if starts with fence removal artifacts
+            var s2 = json.IndexOf("{", StringComparison.Ordinal);
+            var e2 = json.LastIndexOf("}", StringComparison.Ordinal);
+            if (s2 >= 0 && e2 > s2) return json.Substring(s2, e2 - s2 + 1);
+
+            return json;
+        }
+
+        public void Dispose()
+        {
+            try { _analysisTimer?.Stop(); } catch { }
+            try { _analysisTimer?.Dispose(); } catch { }
+            _analysisTimer = null;
+
+            try { _cts?.Cancel(); } catch { }
+            try { _cts?.Dispose(); } catch { }
+            _cts = null;
+        }
+    }
+}

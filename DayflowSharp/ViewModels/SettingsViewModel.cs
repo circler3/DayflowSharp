@@ -1,17 +1,76 @@
 using System;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
+using DayflowSharp.Services;
 
 namespace DayflowSharp.ViewModels
 {
     public partial class SettingsViewModel : ObservableObject
     {
         private DayflowSharp.Config _config;
+        private readonly IMessenger? _messenger;
+
+        private readonly StorageService? _storage;
+        private readonly IDialogService _dialogs;
+        private readonly IFileDialogService _fileDialogs;
+        private readonly IAppLifetimeService _appLifetime;
 
         public event EventHandler? ConfigSaved;
 
+        public SettingsViewModel(
+            StorageService storage,
+            IDialogService dialogs,
+            IFileDialogService fileDialogs,
+            IAppLifetimeService appLifetime,
+            IMessenger messenger)
+        {
+            _storage = storage;
+            _dialogs = dialogs;
+            _fileDialogs = fileDialogs;
+            _appLifetime = appLifetime;
+            _messenger = messenger;
+
+            _config = DayflowSharp.Config.Load();
+
+            // Recording
+            Fps = _config.Recording.Fps;
+            ChunkDurationSeconds = _config.Recording.ChunkDurationSeconds;
+            RetentionDays = _config.Recording.RetentionDays;
+            VideoQuality = _config.Recording.VideoQuality;
+            IgnoreIdle = _config.Recording.IgnoreIdle;
+            IdleThresholdSeconds = _config.Recording.IdleThresholdSeconds;
+
+            // Analysis
+            AnalysisProvider = _config.Analysis.Provider;
+            ModelName = _config.Analysis.ModelName;
+            DailySummaryModelName = _config.Analysis.DailySummaryModelName;
+            AnalysisIntervalMinutes = _config.Analysis.AnalysisIntervalMinutes;
+            ContextWindowMinutes = _config.Analysis.ContextWindowMinutes;
+            AutoCategorize = _config.Analysis.AutoCategorize;
+            AutoDailySummary = _config.Analysis.AutoDailySummary;
+            DailySummaryTime = _config.Analysis.DailySummaryTime;
+            LlmTimeoutSeconds = _config.Analysis.LlmTimeoutSeconds;
+
+            // UI
+            Theme = _config.Ui.Theme;
+            Language = _config.Ui.Language;
+            ShowNotifications = _config.Ui.ShowNotifications;
+            MinimizeToTray = _config.Ui.MinimizeToTray;
+
+            // Data
+            AutoBackup = _config.Data.AutoBackup;
+        }
+
+        // Design-time / fallback constructor (no DB operations; avoids hard dependencies)
         public SettingsViewModel()
         {
+            _storage = null;
+            _dialogs = new WpfDialogService();
+            _fileDialogs = new WpfFileDialogService();
+            _appLifetime = new AppLifetimeService();
+            _messenger = null;
+
             _config = DayflowSharp.Config.Load();
 
             // Recording
@@ -110,56 +169,56 @@ namespace DayflowSharp.ViewModels
         [RelayCommand]
         private void BackupNow()
         {
-            var dlg = new Microsoft.Win32.SaveFileDialog
+            if (_storage == null)
             {
-                FileName = $"dayflow_backup_{DateTime.Now:yyyyMMdd}.db",
-                DefaultExt = ".db",
-                Filter = "Database files (.db)|*.db"
-            };
+                _dialogs.ShowError("备份功能暂不可用（未初始化存储服务）。");
+                return;
+            }
 
-            if (dlg.ShowDialog() == true)
+            var path = _fileDialogs.PickSaveFile(
+                defaultFileName: $"dayflow_backup_{DateTime.Now:yyyyMMdd}.db",
+                defaultExt: ".db",
+                filter: "Database files (.db)|*.db");
+
+            if (string.IsNullOrWhiteSpace(path)) return;
+
+            try
             {
-                try
-                {
-                    var storage = new DayflowSharp.Services.StorageService(DayflowSharp.Config.ConfigDir);
-                    storage.BackupDatabase(dlg.FileName);
-                    System.Windows.MessageBox.Show("备份成功！", "提示", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
-                }
-                catch (Exception ex)
-                {
-                    System.Windows.MessageBox.Show($"备份失败: {ex.Message}", "错误", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
-                }
+                _storage.BackupDatabase(path);
+                _dialogs.ShowInfo("备份成功！");
+            }
+            catch (Exception ex)
+            {
+                _dialogs.ShowError($"备份失败: {ex.Message}");
             }
         }
 
         [RelayCommand]
         private void ImportDatabase()
         {
-            var dlg = new Microsoft.Win32.OpenFileDialog
+            if (_storage == null)
             {
-                DefaultExt = ".db",
-                Filter = "Database files (.db)|*.db"
-            };
+                _dialogs.ShowError("导入功能暂不可用（未初始化存储服务）。");
+                return;
+            }
 
-            if (dlg.ShowDialog() == true)
+            var path = _fileDialogs.PickOpenFile(
+                defaultExt: ".db",
+                filter: "Database files (.db)|*.db");
+
+            if (string.IsNullOrWhiteSpace(path)) return;
+
+            if (!_dialogs.Confirm("导入数据库将覆盖当前数据，且需要重启应用。确定继续吗？", "警告")) return;
+
+            try
             {
-                if (System.Windows.MessageBox.Show("导入数据库将覆盖当前数据，且需要重启应用。确定继续吗？", "警告", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning) == System.Windows.MessageBoxResult.Yes)
-                {
-                    try
-                    {
-                        var storage = new DayflowSharp.Services.StorageService(DayflowSharp.Config.ConfigDir);
-                        storage.ImportDatabase(dlg.FileName);
-                        System.Windows.MessageBox.Show("导入成功！应用将重启。", "提示", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
-                        
-                        // Restart app
-                        System.Diagnostics.Process.Start(System.Environment.ProcessPath!);
-                        System.Windows.Application.Current.Shutdown();
-                    }
-                    catch (Exception ex)
-                    {
-                        System.Windows.MessageBox.Show($"导入失败: {ex.Message}", "错误", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
-                    }
-                }
+                _storage.ImportDatabase(path);
+                _dialogs.ShowInfo("导入成功！应用将重启。", "提示");
+                _appLifetime.RestartAndShutdown();
+            }
+            catch (Exception ex)
+            {
+                _dialogs.ShowError($"导入失败: {ex.Message}");
             }
         }
 
@@ -204,6 +263,7 @@ namespace DayflowSharp.ViewModels
 
             _config.Save();
             ConfigSaved?.Invoke(this, EventArgs.Empty);
+            try { _messenger?.Send(new ConfigSavedMessage()); } catch { }
         }
     }
 }
