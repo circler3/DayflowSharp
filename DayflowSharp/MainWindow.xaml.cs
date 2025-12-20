@@ -377,7 +377,7 @@ namespace DayflowSharp
         private void UpdateDashboard()
         {
             // trigger refresh on DashboardViewModel if available
-            if (this.FindName("DashboardViewControl") is DayflowSharp.DashboardView dv && dv.DataContext is ViewModels.DashboardViewModel dvm)
+            if (this.FindName("DashboardViewControl") is DayflowSharp.Views.DashboardView dv && dv.DataContext is ViewModels.DashboardViewModel dvm)
             {
                 dvm.RefreshCommand.Execute(null);
             }

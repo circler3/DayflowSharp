@@ -1,7 +1,7 @@
 using System.Windows;
 using WControls = System.Windows.Controls;
 
-namespace DayflowSharp
+namespace DayflowSharp.Views
 {
     public partial class DashboardView : WControls.UserControl
     {

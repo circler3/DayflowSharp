@@ -3,7 +3,7 @@ using System.Windows;
 using WControls = System.Windows.Controls;
 using DayflowSharp.ViewModels;
 
-namespace DayflowSharp
+namespace DayflowSharp.Views
 {
     public partial class SettingsView : WControls.UserControl
     {

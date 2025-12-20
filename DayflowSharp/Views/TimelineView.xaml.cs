@@ -18,7 +18,7 @@ using WpfBrushes = System.Windows.Media.Brushes;
 using CommunityToolkit.Mvvm.Messaging;
 using DayflowSharp.Services;
 
-namespace DayflowSharp
+namespace DayflowSharp.Views
 {
     public partial class TimelineView : System.Windows.Controls.UserControl
     {

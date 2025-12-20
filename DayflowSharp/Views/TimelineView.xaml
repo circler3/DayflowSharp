@@ -1,4 +1,4 @@
-<UserControl x:Class="DayflowSharp.TimelineView"
+<UserControl x:Class="DayflowSharp.Views.TimelineView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="clr-namespace:DayflowSharp.ViewModels"

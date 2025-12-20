@@ -41,6 +41,31 @@ namespace DayflowSharp.ViewModels
         }
 
         [RelayCommand]
+        private void PrevDay()
+        {
+            SelectedDate = SelectedDate.AddDays(-1);
+        }
+
+        [RelayCommand]
+        private void NextDay()
+        {
+            SelectedDate = SelectedDate.AddDays(1);
+        }
+
+        [RelayCommand]
+        private void Today()
+        {
+            if (SelectedDate == DateTime.Today)
+            {
+                LoadForDateCommand.Execute(SelectedDate);
+            }
+            else
+            {
+                SelectedDate = DateTime.Today;
+            }
+        }
+
+        [RelayCommand]
         private void DeleteActivity(TimelineActivity activity)
         {
             if (activity == null) return;

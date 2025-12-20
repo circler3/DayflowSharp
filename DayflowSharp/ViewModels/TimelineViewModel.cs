@@ -63,7 +63,14 @@ namespace DayflowSharp.ViewModels
         [RelayCommand]
         private void Today()
         {
-            SelectedDate = DateTime.Today;
+            if (SelectedDate == DateTime.Today)
+            {
+                LoadForDateCommand.Execute(SelectedDate);
+            }
+            else
+            {
+                SelectedDate = DateTime.Today;
+            }
         }
 
         [RelayCommand]

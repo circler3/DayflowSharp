@@ -1,6 +1,6 @@
 using System.Windows.Controls;
 
-namespace DayflowSharp
+namespace DayflowSharp.Views
 {
     public partial class JournalView : System.Windows.Controls.UserControl
     {

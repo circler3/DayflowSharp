@@ -2,20 +2,21 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:DayflowSharp"
+        xmlns:views="clr-namespace:DayflowSharp.Views"
         Title="Dayflow" Height="Auto" Width="Auto">
     <Grid>
         <TabControl>
             <TabItem Header="仪表盘">
-                <local:DashboardView x:Name="DashboardViewControl" />
+                <views:DashboardView x:Name="DashboardViewControl" />
             </TabItem>
             <TabItem Header="时间线">
-                <local:TimelineView x:Name="TimelineViewControl" />
+                <views:TimelineView x:Name="TimelineViewControl" />
             </TabItem>
             <TabItem Header="每日总结">
-                <local:JournalView x:Name="JournalViewControl" />
+                <views:JournalView x:Name="JournalViewControl" />
             </TabItem>
             <TabItem Header="设置">
-                <local:SettingsView x:Name="SettingsViewControl" />
+                <views:SettingsView x:Name="SettingsViewControl" />
             </TabItem>
             <TabItem Header="日志">
                 <Grid Margin="8">
