@@ -7,11 +7,6 @@ namespace DayflowSharp.Views
         public JournalView()
         {
             InitializeComponent();
-            if (System.Windows.Application.Current is App app)
-            {
-                var vm = app.Services.GetService(typeof(ViewModels.JournalViewModel)) as ViewModels.JournalViewModel;
-                if (vm != null) this.DataContext = vm;
-            }
         }
     }
 }

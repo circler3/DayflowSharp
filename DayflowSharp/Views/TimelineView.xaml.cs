@@ -32,19 +32,14 @@ namespace DayflowSharp.Views
             _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             _previewTimer.Tick += (s, e) => UpdatePreviewSliderFromPlayer();
 
+            // DataContext is auto-wired via ViewModelLocator.AutoWireViewModel in XAML.
+            // Keep messenger registration independent from how the ViewModel is created.
             if (System.Windows.Application.Current is App app)
             {
-                var vm = app.Services.GetService(typeof(ViewModels.TimelineViewModel)) as ViewModels.TimelineViewModel;
-                if (vm != null)
+                var messenger = app.Services.GetService(typeof(IMessenger)) as IMessenger;
+                if (messenger != null)
                 {
-                    this.DataContext = vm;
-
-                    // subscribe to messenger for playback messages
-                    var messenger = app.Services.GetService(typeof(IMessenger)) as IMessenger;
-                    if (messenger != null)
-                    {
-                        messenger.Register<PlaybackMessage>(this, (r, msg) => OnPlayRequested(msg.Path));
-                    }
+                    messenger.Register<PlaybackMessage>(this, (r, msg) => OnPlayRequested(msg.Path));
                 }
             }
         }
