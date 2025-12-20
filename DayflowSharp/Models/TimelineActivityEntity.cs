@@ -18,6 +18,13 @@ namespace DayflowSharp.Models
         public virtual TimelineCategoryEntity? Category { get; set; }
 
         public string? TimelapsePath { get; set; }
+        
+        // New structured data fields
+        public string? Tags { get; set; } // JSON array or comma-separated
+        public int? ProductivityScore { get; set; } // 1-10
+        public string? ProjectName { get; set; }
+        public string? AppNames { get; set; } // JSON array or comma-separated
+
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
     }

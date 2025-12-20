@@ -228,12 +228,29 @@ namespace DayflowSharp
                             string title = string.Empty;
                             string summary = string.Empty;
                             string categoryRaw = string.Empty;
+                            string? tags = null;
+                            int? productivityScore = null;
+                            string? projectName = null;
+                            string? appNames = null;
 
                             if (root.ValueKind == System.Text.Json.JsonValueKind.Object)
                             {
                                 if (root.TryGetProperty("title", out var t)) title = t.GetString() ?? string.Empty;
                                 if (root.TryGetProperty("summary", out var s)) summary = s.GetString() ?? string.Empty;
                                 if (root.TryGetProperty("category", out var c)) categoryRaw = c.GetString() ?? string.Empty;
+                                
+                                if (root.TryGetProperty("tags", out var tg) && tg.ValueKind == JsonValueKind.Array) 
+                                    tags = tg.GetRawText(); // Store as JSON string
+                                
+                                if (root.TryGetProperty("productivity_score", out var ps))
+                                {
+                                    if (ps.ValueKind == JsonValueKind.Number && ps.TryGetInt32(out int score)) productivityScore = score;
+                                }
+
+                                if (root.TryGetProperty("project_name", out var pn)) projectName = pn.GetString();
+                                
+                                if (root.TryGetProperty("app_names", out var an) && an.ValueKind == JsonValueKind.Array)
+                                    appNames = an.GetRawText();
                             }
 
                             // Fallback for empty title
@@ -245,7 +262,7 @@ namespace DayflowSharp
                             var category = Services.AI.PromptTemplates.ParseCategory(categoryRaw);
 
                             // Save structured analysis - use first chunk path as reference, but store time range
-                            _storage.SaveActivityAnalysis(firstChunk.FilePath, title, summary, category, startTime, endTime);
+                            _storage.SaveActivityAnalysis(firstChunk.FilePath, title, summary, category, startTime, endTime, tags, productivityScore, projectName, appNames);
                             Logger.Info($"[Scheduled Analysis] Saved analysis for session {startTime:HH:mm}");
                         }
                         catch (Exception parseEx)

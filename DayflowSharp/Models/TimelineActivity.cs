@@ -15,6 +15,11 @@ namespace DayflowSharp.Models
         // New fields populated from timeline_categories
         public string CategoryName { get; set; } = string.Empty;
 
+        public string Tags { get; set; } = string.Empty;
+        public int ProductivityScore { get; set; }
+        public string ProjectName { get; set; } = string.Empty;
+        public string AppNames { get; set; } = string.Empty;
+
         private string _categoryColor = string.Empty;
         public string CategoryColor 
         { 

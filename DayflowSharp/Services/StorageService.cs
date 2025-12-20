@@ -6,6 +6,7 @@ using DayflowSharp.Data;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using DayflowSharp.Mappers;
+using System.Data;
 
 namespace DayflowSharp.Services
 {
@@ -36,6 +37,72 @@ namespace DayflowSharp.Services
             using (var db = new AppDbContext(baseDir))
             {
                 db.Database.EnsureCreated();
+                
+                // Safe migration for new columns
+                try 
+                {
+                    var conn = db.Database.GetDbConnection();
+                    bool wasOpen = conn.State == ConnectionState.Open;
+                    if (!wasOpen) conn.Open();
+
+                    try
+                    {
+                        var existingColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        using (var cmd = conn.CreateCommand())
+                        {
+                            cmd.CommandText = "SELECT name FROM pragma_table_info('timeline_activities')";
+                            using (var reader = cmd.ExecuteReader())
+                            {
+                                while (reader.Read())
+                                {
+                                    existingColumns.Add(reader.GetString(0));
+                                }
+                            }
+                        }
+
+                        using (var cmd = conn.CreateCommand())
+                        {
+                            if (!existingColumns.Contains("tags"))
+                            {
+                                cmd.CommandText = "ALTER TABLE timeline_activities ADD COLUMN tags TEXT";
+                                cmd.ExecuteNonQuery();
+                            }
+                        }
+                        using (var cmd = conn.CreateCommand())
+                        {
+                            if (!existingColumns.Contains("productivity_score"))
+                            {
+                                cmd.CommandText = "ALTER TABLE timeline_activities ADD COLUMN productivity_score INTEGER";
+                                cmd.ExecuteNonQuery();
+                            }
+                        }
+                        using (var cmd = conn.CreateCommand())
+                        {
+                            if (!existingColumns.Contains("project_name"))
+                            {
+                                cmd.CommandText = "ALTER TABLE timeline_activities ADD COLUMN project_name TEXT";
+                                cmd.ExecuteNonQuery();
+                            }
+                        }
+                        using (var cmd = conn.CreateCommand())
+                        {
+                            if (!existingColumns.Contains("app_names"))
+                            {
+                                cmd.CommandText = "ALTER TABLE timeline_activities ADD COLUMN app_names TEXT";
+                                cmd.ExecuteNonQuery();
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        if (!wasOpen) conn.Close();
+                    }
+                } 
+                catch (Exception ex) 
+                {
+                    // Log migration error but don't crash
+                    System.Diagnostics.Debug.WriteLine($"Migration error: {ex.Message}");
+                }
             }
         }
 
@@ -331,7 +398,8 @@ namespace DayflowSharp.Services
 
         // Save full analysis (title, summary, category) for an activity by timelapse path
         // If timelapsePath is null/empty, creates a new activity record without linking to a specific file (for grouped activities)
-        public void SaveActivityAnalysis(string? timelapsePath, string title, string summary, string categoryName, DateTime? start = null, DateTime? end = null)
+        public void SaveActivityAnalysis(string? timelapsePath, string title, string summary, string categoryName, DateTime? start = null, DateTime? end = null,
+            string? tags = null, int? productivityScore = null, string? projectName = null, string? appNames = null)
         {
             try
             {
@@ -368,6 +436,12 @@ namespace DayflowSharp.Services
                     entity.Title = title ?? entity.Title;
                     entity.Summary = summary ?? entity.Summary;
                     entity.CategoryId = categoryId ?? entity.CategoryId;
+                    
+                    if (tags != null) entity.Tags = tags;
+                    if (productivityScore.HasValue) entity.ProductivityScore = productivityScore;
+                    if (projectName != null) entity.ProjectName = projectName;
+                    if (appNames != null) entity.AppNames = appNames;
+
                     entity.UpdatedAt = DateTime.UtcNow;
                     db.TimelineActivities.Update(entity);
                 }
@@ -382,6 +456,10 @@ namespace DayflowSharp.Services
                         Title = title ?? "未命名活动",
                         Summary = summary ?? "",
                         CategoryId = categoryId,
+                        Tags = tags,
+                        ProductivityScore = productivityScore,
+                        ProjectName = projectName,
+                        AppNames = appNames,
                         CreatedAt = DateTime.UtcNow
                     };
                     db.TimelineActivities.Add(entity);

@@ -13,7 +13,7 @@
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
 
         <DataTemplate DataType="{x:Type models:TimelineActivity}" x:Key="ActivityTemplate">
-            <Border Margin="0,0,8,12" Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="6">
+            <Border Margin="4,0,20,12" Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="6">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="6"/>
@@ -49,10 +49,10 @@
                         <TextBlock Grid.Row="2" Text="{Binding Summary}" FontSize="13" Foreground="#7F8C8D" TextWrapping="Wrap" Margin="0,0,0,10"/>
 
                         <!-- Row 3: Actions -->
-                        <StackPanel Grid.Row="3" Orientation="Horizontal">
-                            <Button Content="播放" Padding="10,4" Margin="0,0,8,0" Command="{Binding DataContext.PlayActivityCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                            <Button Content="打开文件夹" Padding="10,4" Command="{Binding DataContext.OpenActivityFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                        </StackPanel>
+                        <WrapPanel Grid.Row="3" Orientation="Horizontal">
+                            <Button Content="播放" Padding="10,4" Margin="0,0,8,4" Command="{Binding DataContext.PlayActivityCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                            <Button Content="打开文件夹" Padding="10,4" Margin="0,0,0,4" Command="{Binding DataContext.OpenActivityFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                        </WrapPanel>
                     </Grid>
                 </Grid>
             </Border>
