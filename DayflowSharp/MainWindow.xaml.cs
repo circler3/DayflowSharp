@@ -88,13 +88,12 @@ namespace DayflowSharp
                     return;
                 }
 
-                // Analyze today's activities (can be adjusted)
+                // Analyze today's unanalyzed chunks
                 var date = DateTime.Today;
-                var activities = _storage.GetActivitiesForDate(date).ToList();
-                var toAnalyze = activities.Where(a => string.IsNullOrWhiteSpace(a.Summary)).ToList();
-                Logger.Info($"[Scheduled Analysis] Found {toAnalyze.Count} unanalyzed activities for {date:yyyy-MM-dd}");
+                var unanalyzedChunks = _storage.GetUnanalyzedChunks(date);
+                Logger.Info($"[Scheduled Analysis] Found {unanalyzedChunks.Count} unanalyzed chunks for {date:yyyy-MM-dd}");
 
-                if (!toAnalyze.Any()) return;
+                if (!unanalyzedChunks.Any()) return;
 
                 var cfg = Config.Load();
                 var providerName = cfg.Analysis.Provider;
@@ -102,32 +101,82 @@ namespace DayflowSharp
                 var model = cfg.Analysis.ModelName;
                 var timeout = cfg.Analysis.LlmTimeoutSeconds;
 
-                foreach (var act in toAnalyze)
+                // Group chunks into sessions (e.g. max 15 minutes or break > 1 min)
+                var sessions = new List<List<DayflowSharp.Models.RecordingChunkEntity>>();
+                var currentSession = new List<DayflowSharp.Models.RecordingChunkEntity>();
+                
+                foreach (var chunk in unanalyzedChunks)
+                {
+                    if (currentSession.Count == 0)
+                    {
+                        currentSession.Add(chunk);
+                    }
+                    else
+                    {
+                        var last = currentSession.Last();
+                        // If gap > 1 minute or session duration > 15 minutes, start new session
+                        var gap = (chunk.StartTime - last.EndTime).TotalMinutes;
+                        var sessionDuration = (last.EndTime - currentSession.First().StartTime).TotalMinutes;
+
+                        if (gap > 1.0 || sessionDuration >= 15.0)
+                        {
+                            sessions.Add(currentSession);
+                            currentSession = new List<DayflowSharp.Models.RecordingChunkEntity>();
+                        }
+                        currentSession.Add(chunk);
+                    }
+                }
+                if (currentSession.Count > 0) sessions.Add(currentSession);
+
+                Logger.Info($"[Scheduled Analysis] Grouped into {sessions.Count} sessions for analysis.");
+
+                foreach (var session in sessions)
                 {
                     try
                     {
-                        // Build prompt using unified activity analysis template and append the specific input
-                        var duration = (act.End - act.Start).TotalMinutes;
+                        var firstChunk = session.First();
+                        var lastChunk = session.Last();
+                        var startTime = firstChunk.StartTime;
+                        var endTime = lastChunk.EndTime;
+                        var duration = (endTime - startTime).TotalMinutes;
+
+                        // Select 3 representative chunks for frame extraction
+                        var selectedChunks = new List<DayflowSharp.Models.RecordingChunkEntity>();
+                        if (session.Count <= 3)
+                        {
+                            selectedChunks.AddRange(session);
+                        }
+                        else
+                        {
+                            selectedChunks.Add(session.First());
+                            selectedChunks.Add(session[session.Count / 2]);
+                            selectedChunks.Add(session.Last());
+                        }
+
+                        // Extract 1 frame from each selected chunk
+                        var imagesBase64 = new List<string>();
+                        foreach (var chunk in selectedChunks)
+                        {
+                            var frames = Services.VideoFrameExtractor.ExtractFramesBase64(chunk.FilePath, 1);
+                            if (frames.Any()) imagesBase64.Add(frames.First());
+                        }
+
+                        // Build prompt
                         var basePrompt = Services.AI.PromptTemplates.GetActivityAnalysisPrompt();
                         var sb = new System.Text.StringBuilder();
                         sb.AppendLine(basePrompt);
-                        sb.AppendLine($"开始: {act.Start:yyyy-MM-dd HH:mm:ss}");
-                        sb.AppendLine($"结束: {act.End:yyyy-MM-dd HH:mm:ss}");
+                        sb.AppendLine($"开始: {startTime:yyyy-MM-dd HH:mm:ss}");
+                        sb.AppendLine($"结束: {endTime:yyyy-MM-dd HH:mm:ss}");
                         sb.AppendLine($"时长: {duration:N1} 分钟");
-                        sb.AppendLine($"上下文: {act.Path}");
+                        sb.AppendLine($"上下文: {firstChunk.FilePath} (等 {session.Count} 个片段)");
 
                         var prompt = sb.ToString();
-
-                        // Extract 3 frames and send as base64 images if available
-                        var imagesBase64 = Services.VideoFrameExtractor.ExtractFramesBase64(act.Path, 3);
-                        Logger.Info($"[Scheduled Analysis] Extracted {imagesBase64.Count} frames for {act.Path}");
-
-                        Logger.Info($"[Scheduled Analysis] Prompt for activity {act.Path}: {prompt.Replace('\n', ' ').Trim()}");
+                        Logger.Info($"[Scheduled Analysis] Analyzing session {startTime:HH:mm}-{endTime:HH:mm} ({session.Count} chunks, {imagesBase64.Count} frames)");
 
                         var result = await provider.GenerateTextAsync(prompt, model, timeout, imagesBase64);
                         if (string.IsNullOrWhiteSpace(result))
                         {
-                            Logger.Warn($"[Scheduled Analysis] Empty result for {act.Path}");
+                            Logger.Warn($"[Scheduled Analysis] Empty result for session {startTime}");
                             continue;
                         }
 
@@ -188,31 +237,31 @@ namespace DayflowSharp
                             // Fallback for empty title
                             if (string.IsNullOrWhiteSpace(title))
                             {
-                                title = System.IO.Path.GetFileName(act.Path);
+                                title = "未命名活动";
                             }
 
                             var category = Services.AI.PromptTemplates.ParseCategory(categoryRaw);
 
-                            // Save structured analysis
-                            _storage.SaveActivityAnalysis(act.Path, title, summary, category);
-                            Logger.Info($"[Scheduled Analysis] Saved structured analysis for {act.Path} (category={category})");
+                            // Save structured analysis - use first chunk path as reference, but store time range
+                            _storage.SaveActivityAnalysis(firstChunk.FilePath, title, summary, category, startTime, endTime);
+                            Logger.Info($"[Scheduled Analysis] Saved analysis for session {startTime:HH:mm}");
                         }
                         catch (Exception parseEx)
                         {
                             // If parsing fails, fallback to saving raw text as summary
-                            Logger.Error($"[Scheduled Analysis] Failed to parse JSON for {act.Path}: {parseEx.Message}");
-                            _storage.SaveActivityAnalysis(act.Path, null, result.Trim(), null);
-                            Logger.Info($"[Scheduled Analysis] Saved fallback summary for {act.Path}");
+                            Logger.Error($"[Scheduled Analysis] Failed to parse JSON: {parseEx.Message}");
+                            _storage.SaveActivityAnalysis(firstChunk.FilePath, "分析结果(非JSON)", result.Trim(), "其他", startTime, endTime);
                         }
                     }
                     catch (Exception ex)
                     {
-                        Logger.Error($"[Scheduled Analysis] Failed to analyze {act.Path}: {ex.Message}");
-                        // Mark as failed so we don't retry forever (save with empty title/summary but updated timestamp?)
-                        // Or better: save a placeholder
+                        Logger.Error($"[Scheduled Analysis] Failed to analyze session: {ex.Message}");
                         try 
                         {
-                            _storage.SaveActivityAnalysis(act.Path, "分析失败", $"AI 分析出错: {ex.Message}", "其他");
+                            // Mark as failed to avoid infinite retry loop? 
+                            // For now, we just log. Next time it will be picked up again as unanalyzed.
+                            // To prevent loop, maybe we should save a "Failed" activity?
+                            // _storage.SaveActivityAnalysis(session.First().FilePath, "分析失败", ex.Message, "其他", session.First().StartTime, session.Last().EndTime);
                         }
                         catch {}
                     }

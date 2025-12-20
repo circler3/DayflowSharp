@@ -45,31 +45,9 @@ namespace DayflowSharp.Services
             };
             db.RecordingChunks.Add(entity);
             db.SaveChanges();
-
-            try
-            {
-                // Ensure there's a corresponding TimelineActivity so analysis can find it
-                var existingActivity = db.TimelineActivities.FirstOrDefault(t => t.TimelapsePath == filePath);
-                if (existingActivity == null)
-                {
-                    var activity = new TimelineActivityEntity
-                    {
-                        TimelapsePath = filePath,
-                        StartTime = start,
-                        EndTime = end,
-                        Title = string.Empty,
-                        Summary = string.Empty,
-                        CreatedAt = DateTime.UtcNow
-                    };
-                    db.TimelineActivities.Add(activity);
-                    db.SaveChanges();
-                }
-            }
-            catch (Exception ex)
-            {
-                // don't let timeline activity creation break the recorder; just log
-                Logger.Warn("Failed to create TimelineActivity for chunk: " + ex.Message);
-            }
+            
+            // Note: We no longer create TimelineActivityEntity here. 
+            // Analysis service will group chunks and create activities later.
         }
 
         public void CleanupOldRecordings(int retentionDays, string chunksBaseDir)
@@ -191,6 +169,39 @@ namespace DayflowSharp.Services
         public void IncrementIdleDeleted(DateTime date)
         {
             // No-op for this schema
+        }
+
+        // Get chunks that are not yet covered by any timeline activity
+        public List<RecordingChunkEntity> GetUnanalyzedChunks(DateTime date)
+        {
+            using var db = new AppDbContext(_baseDir);
+            var dayStart = date.Date;
+            var dayEnd = date.Date.AddDays(1);
+
+            // Get all chunks for the day
+            var chunks = db.RecordingChunks
+                .Where(r => r.StartTime >= dayStart && r.StartTime < dayEnd)
+                .OrderBy(r => r.StartTime)
+                .ToList();
+
+            // Get all existing activities
+            var activities = db.TimelineActivities
+                .Where(a => a.StartTime >= dayStart && a.StartTime < dayEnd)
+                .ToList();
+
+            // Filter out chunks that are already covered by an activity
+            // A chunk is covered if its StartTime is within an activity's range
+            var unanalyzed = new List<RecordingChunkEntity>();
+            foreach (var chunk in chunks)
+            {
+                bool covered = activities.Any(a => chunk.StartTime >= a.StartTime && chunk.StartTime < a.EndTime);
+                if (!covered)
+                {
+                    unanalyzed.Add(chunk);
+                }
+            }
+
+            return unanalyzed;
         }
 
         public void DeleteActivity(string timelapsePath)
@@ -335,7 +346,8 @@ namespace DayflowSharp.Services
         }
 
         // Save full analysis (title, summary, category) for an activity by timelapse path
-        public void SaveActivityAnalysis(string timelapsePath, string title, string summary, string categoryName)
+        // If timelapsePath is null/empty, creates a new activity record without linking to a specific file (for grouped activities)
+        public void SaveActivityAnalysis(string? timelapsePath, string title, string summary, string categoryName, DateTime? start = null, DateTime? end = null)
         {
             try
             {
@@ -361,7 +373,12 @@ namespace DayflowSharp.Services
                     categoryId = cat.Id;
                 }
 
-                var entity = db.TimelineActivities.FirstOrDefault(t => t.TimelapsePath == timelapsePath);
+                TimelineActivityEntity? entity = null;
+                if (!string.IsNullOrEmpty(timelapsePath))
+                {
+                    entity = db.TimelineActivities.FirstOrDefault(t => t.TimelapsePath == timelapsePath);
+                }
+
                 if (entity != null)
                 {
                     entity.Title = title ?? entity.Title;
@@ -369,8 +386,24 @@ namespace DayflowSharp.Services
                     entity.CategoryId = categoryId ?? entity.CategoryId;
                     entity.UpdatedAt = DateTime.UtcNow;
                     db.TimelineActivities.Update(entity);
-                    db.SaveChanges();
                 }
+                else if (start.HasValue && end.HasValue)
+                {
+                    // Create new grouped activity
+                    entity = new TimelineActivityEntity
+                    {
+                        TimelapsePath = timelapsePath ?? string.Empty, // Can be empty for grouped chunks
+                        StartTime = start.Value,
+                        EndTime = end.Value,
+                        Title = title ?? "未命名活动",
+                        Summary = summary ?? "",
+                        CategoryId = categoryId,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    db.TimelineActivities.Add(entity);
+                }
+                
+                db.SaveChanges();
             }
             catch { }
         }
