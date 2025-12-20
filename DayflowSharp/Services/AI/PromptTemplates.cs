@@ -16,7 +16,7 @@ namespace DayflowSharp.Services.AI
 - category: 活动的分类，请从以下列表中选择：['工作','会议','休息','效率','学习','娱乐','其他']
 - tags: 相关的标签或关键词列表（字符串数组，例如 ['C#', 'VS Code', 'Debugging']）
 - productivity_score: 生产力评分（整数，1-10，10为最高效）
-- project_name: 推测的项目名称（字符串，如果适用，例如 'DayFlowSharp'）
+- project_name: 推测的项目名称（字符串，如果适用，例如 'DayflowSharp'）
 - app_names: 使用的主要应用程序名称列表（字符串数组，例如 ['Visual Studio Code', 'Chrome']）
 
 请合并连续的、属于同一活动的片段。
@@ -32,7 +32,7 @@ namespace DayflowSharp.Services.AI
     ""category"": ""工作"",
     ""tags"": [""C#"", ""Debugging"", ""VS Code""],
     ""productivity_score"": 8,
-    ""project_name"": ""DayFlowSharp"",
+    ""project_name"": ""DayflowSharp"",
     ""app_names"": [""Visual Studio Code""]
   }
 ]

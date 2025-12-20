@@ -17,7 +17,7 @@ namespace DayflowSharp.Data
         public AppDbContext(string baseDir)
         {
             Directory.CreateDirectory(baseDir);
-            _dbPath = Path.Combine(baseDir, "dayflow.db");
+            _dbPath = Path.Combine(baseDir, "DayflowSharp.db");
         }
 
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)

@@ -56,7 +56,7 @@ namespace DayflowSharp
                 var backupDir = Path.Combine(Config.ConfigDir, "backups");
                 Directory.CreateDirectory(backupDir);
 
-                var todayBackupName = $"dayflow_backup_{DateTime.Now:yyyyMMdd}.db";
+                var todayBackupName = $"DayflowSharp_backup_{DateTime.Now:yyyyMMdd}.db";
                 var backupPath = Path.Combine(backupDir, todayBackupName);
 
                 if (!File.Exists(backupPath))
@@ -69,7 +69,7 @@ namespace DayflowSharp
                 var retentionDays = _config.Data.BackupRetentionDays;
                 if (retentionDays > 0)
                 {
-                    var files = Directory.GetFiles(backupDir, "dayflow_backup_*.db");
+                    var files = Directory.GetFiles(backupDir, "DayflowSharp_backup_*.db");
                     foreach (var file in files)
                     {
                         var fi = new FileInfo(file);
@@ -453,10 +453,25 @@ namespace DayflowSharp
 
         private void SetupTray()
         {
+            System.Drawing.Icon appIcon = System.Drawing.SystemIcons.Application;
+            try
+            {
+                var iconUri = new Uri("pack://application:,,,/Assets/App.ico");
+                var streamInfo = System.Windows.Application.GetResourceStream(iconUri);
+                if (streamInfo != null)
+                {
+                    appIcon = new System.Drawing.Icon(streamInfo.Stream);
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Failed to load tray icon: {ex.Message}");
+            }
+
             _trayIcon = new NotifyIcon
             {
-                Icon = System.Drawing.SystemIcons.Application,
-                Text = "Dayflow",
+                Icon = appIcon,
+                Text = "DayflowSharp",
                 Visible = true
             };
             var contextMenu = new ContextMenuStrip();

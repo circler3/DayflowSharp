@@ -28,7 +28,7 @@ namespace DayflowSharp.Services
 
             Directory.CreateDirectory(baseDir);
             _baseDir = baseDir;
-            _dbPath = Path.Combine(baseDir, "dayflow.db");
+            _dbPath = Path.Combine(baseDir, "DayflowSharp.db");
             
             // Fallback if mapper not provided
             _mapper = mapper ?? new ActivityMapper();
