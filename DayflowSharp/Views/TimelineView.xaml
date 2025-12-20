@@ -10,8 +10,6 @@
 
     <UserControl.Resources>
         <conv:PathToUriConverter x:Key="PathToUri" />
-        <conv:ActivityTitleConverter x:Key="ActivityTitleConverter"/>
-        <conv:ActivitySummaryConverter x:Key="ActivitySummaryConverter"/>
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
 
         <DataTemplate DataType="{x:Type models:TimelineActivity}" x:Key="ActivityTemplate">
@@ -45,10 +43,10 @@
                         </StackPanel>
 
                         <!-- Row 1: Large Title -->
-                        <TextBlock Grid.Row="1" Text="{Binding ., Converter={StaticResource ActivityTitleConverter}}" FontSize="18" FontWeight="Bold" Foreground="#2C3E50" TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
+                        <TextBlock Grid.Row="1" Text="{Binding Title}" FontSize="18" FontWeight="Bold" Foreground="#2C3E50" TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
 
                         <!-- Row 2: Description -->
-                        <TextBlock Grid.Row="2" Text="{Binding ., Converter={StaticResource ActivitySummaryConverter}}" FontSize="13" Foreground="#7F8C8D" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <TextBlock Grid.Row="2" Text="{Binding Summary}" FontSize="13" Foreground="#7F8C8D" TextWrapping="Wrap" Margin="0,0,0,10"/>
 
                         <!-- Row 3: Actions -->
                         <StackPanel Grid.Row="3" Orientation="Horizontal">
@@ -89,10 +87,37 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Activities as ItemsControl bound to Activities collection -->
-            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <ItemsControl ItemsSource="{Binding Activities}" ItemTemplate="{StaticResource ActivityTemplate}" />
-            </ScrollViewer>
+            <!-- Activities as ListBox bound to Activities collection -->
+            <ListBox Grid.Column="0" ItemsSource="{Binding Activities}" SelectedItem="{Binding SelectedActivity}" 
+                     ItemTemplate="{StaticResource ActivityTemplate}"
+                     HorizontalContentAlignment="Stretch" BorderThickness="0" Background="Transparent"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Padding" Value="0"/>
+                        <Setter Property="BorderThickness" Value="0"/>
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter Property="Background" Value="#F0F0F0"/>
+                                        </Trigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="#F8F8F8"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+            </ListBox>
 
             <!-- Preview panel (still partially view-level) -->
             <Border Grid.Column="1" Margin="8,0,0,0" BorderBrush="#DDD" BorderThickness="1" CornerRadius="6" Padding="8">

@@ -6,7 +6,6 @@ using DayflowSharp.Services;
 using DayflowSharp.Models;
 using System.Linq;
 using DayflowSharp.Services.AI;
-using System.Text.Json;
 
 namespace DayflowSharp.ViewModels
 {
@@ -90,47 +89,6 @@ namespace DayflowSharp.ViewModels
             var activities = _storage.GetActivitiesForDate(date).ToList();
             foreach (var c in activities)
             {
-                // Parse JSON content if present in Summary
-                if (!string.IsNullOrWhiteSpace(c.Summary))
-                {
-                    var trimmed = c.Summary.Trim();
-                    if ((trimmed.StartsWith("{") && trimmed.EndsWith("}")) || 
-                        (trimmed.StartsWith("```json") && trimmed.Contains("{")))
-                    {
-                        try
-                        {
-                            var json = trimmed;
-                            if (json.StartsWith("```json"))
-                            {
-                                int start = json.IndexOf("{");
-                                int end = json.LastIndexOf("}");
-                                if (start >= 0 && end > start)
-                                {
-                                    json = json.Substring(start, end - start + 1);
-                                }
-                            }
-
-                            using var doc = JsonDocument.Parse(json);
-                            if (doc.RootElement.TryGetProperty("title", out var titleProp))
-                            {
-                                var t = titleProp.GetString();
-                                if (!string.IsNullOrWhiteSpace(t)) c.Title = t;
-                            }
-                            if (doc.RootElement.TryGetProperty("summary", out var summaryProp))
-                            {
-                                var s = summaryProp.GetString();
-                                if (!string.IsNullOrWhiteSpace(s)) c.Summary = s;
-                            }
-                        }
-                        catch { }
-                    }
-                }
-
-                // Fallback for empty title
-                if (string.IsNullOrEmpty(c.Title))
-                {
-                    c.Title = System.IO.Path.GetFileNameWithoutExtension(c.Path);
-                }
                 Chunks.Add(c);
             }
 

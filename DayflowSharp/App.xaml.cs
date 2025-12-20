@@ -31,9 +31,12 @@ namespace DayflowSharp
 
         private void ConfigureServices(IServiceCollection services)
         {
+            // Register Mapperly Mapper
+            services.AddSingleton<Mappers.ActivityMapper>();
+
             // Register config and services
             services.AddSingleton<Config>(_ => Config.Load());
-            services.AddSingleton<Services.StorageService>(_ => new Services.StorageService(Config.ConfigDir));
+            services.AddSingleton<Services.StorageService>(sp => new Services.StorageService(Config.ConfigDir, sp.GetRequiredService<Mappers.ActivityMapper>()));
 
             // Register IMessenger (CommunityToolkit) so ViewModels and Views can communicate
             services.AddSingleton<IMessenger>(_ => WeakReferenceMessenger.Default);

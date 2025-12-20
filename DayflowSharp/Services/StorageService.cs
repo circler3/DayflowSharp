@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using DayflowSharp.Models;
 using DayflowSharp.Data;
 using System.Linq;
+using Microsoft.EntityFrameworkCore;
+using DayflowSharp.Mappers;
 
 namespace DayflowSharp.Services
 {
@@ -13,9 +15,10 @@ namespace DayflowSharp.Services
         public string DbPath => _dbPath;
 
         private readonly string _baseDir;
+        private readonly ActivityMapper _mapper;
 
         // baseDir optional; default to executable 'data' folder
-        public StorageService(string? baseDir = null)
+        public StorageService(string? baseDir = null, ActivityMapper? mapper = null)
         {
             if (string.IsNullOrWhiteSpace(baseDir))
             {
@@ -25,6 +28,9 @@ namespace DayflowSharp.Services
             Directory.CreateDirectory(baseDir);
             _baseDir = baseDir;
             _dbPath = Path.Combine(baseDir, "dayflow.db");
+            
+            // Fallback if mapper not provided
+            _mapper = mapper ?? new ActivityMapper();
 
             // ensure database and tables exist via EF migrations-style EnsureCreated
             using (var db = new AppDbContext(baseDir))
@@ -245,35 +251,13 @@ namespace DayflowSharp.Services
             var dayStart = date.Date;
             var dayEnd = date.Date.AddDays(1);
 
-            var rows = (from a in db.TimelineActivities
-                        join c in db.TimelineCategories on a.CategoryId equals c.Id into gj
-                        from cat in gj.DefaultIfEmpty()
-                        where a.StartTime >= dayStart && a.StartTime < dayEnd
-                        orderby a.StartTime
-                        select new
-                        {
-                            a.TimelapsePath,
-                            a.StartTime,
-                            a.EndTime,
-                            a.Title,
-                            a.Summary,
-                            CategoryName = cat != null ? cat.Name : string.Empty,
-                            CategoryColor = cat != null ? cat.Color : string.Empty
-                        }).ToList();
+            var entities = db.TimelineActivities
+                .Include(a => a.Category)
+                .Where(a => a.StartTime >= dayStart && a.StartTime < dayEnd)
+                .OrderBy(a => a.StartTime)
+                .ToList();
 
-            foreach (var r in rows)
-            {
-                yield return new TimelineActivity
-                {
-                    Path = r.TimelapsePath ?? string.Empty,
-                    Start = r.StartTime,
-                    End = r.EndTime,
-                    Title = r.Title ?? string.Empty,
-                    Summary = r.Summary ?? string.Empty,
-                    CategoryName = r.CategoryName ?? string.Empty,
-                    CategoryColor = r.CategoryColor ?? string.Empty
-                };
-            }
+            return _mapper.EntityListToModelList(entities);
         }
 
         public DailySummaryEntity? GetDailySummary(DateTime date)

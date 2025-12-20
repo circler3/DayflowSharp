@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace DayflowSharp.Models
 {
@@ -12,6 +13,10 @@ namespace DayflowSharp.Models
         public string Title { get; set; } = string.Empty;
         public string? Summary { get; set; }
         public int? CategoryId { get; set; }
+        
+        [ForeignKey("CategoryId")]
+        public virtual TimelineCategoryEntity? Category { get; set; }
+
         public string? TimelapsePath { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }

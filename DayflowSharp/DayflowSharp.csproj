@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.10" />
+    <PackageReference Include="Riok.Mapperly" Version="4.3.0" />
     <PackageReference Include="System.Drawing.Common" Version="8.0.0" />
     <PackageReference Include="OpenCvSharp4" Version="4.10.0.20241017" />
     <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.10.0.20241017" />
