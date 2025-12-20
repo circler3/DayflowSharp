@@ -8,9 +8,21 @@ namespace DayflowSharp
     public partial class App : System.Windows.Application
     {
         public IServiceProvider Services { get; private set; } = null!;
+        private System.Threading.Mutex? _mutex;
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            const string appName = "DayflowSharp_SingleInstance_Mutex";
+            bool createdNew;
+            _mutex = new System.Threading.Mutex(true, appName, out createdNew);
+
+            if (!createdNew)
+            {
+                System.Windows.MessageBox.Show("Dayflow is already running.", "Dayflow", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+                Shutdown();
+                return;
+            }
+
             var services = new ServiceCollection();
             ConfigureServices(services);
             Services = services.BuildServiceProvider();

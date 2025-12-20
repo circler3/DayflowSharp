@@ -18,8 +18,8 @@ namespace DayflowSharp
         public void Bind(string title, DateTime start, DateTime end, string filePath, string summary = "", string category = "other")
         {
             TitleText.Text = title;
-            TimeText.Text = $"{start:HH:mm} - {end:HH:mm}";
-            DurationText.Text = $"{Math.Round((end - start).TotalMinutes)} ·ÖÖÓ";
+            TimeText.Text = $"{start:yyyy-MM-dd} / {start:HH:mm} - {end:HH:mm}";
+            DurationText.Text = $"{Math.Round((end - start).TotalMinutes)} åˆ†é’Ÿ";
             SummaryText.Text = summary.Length > 150 ? summary.Substring(0, 147) + "..." : summary;
             FullSummary.Text = summary;
             _videoPath = filePath;
@@ -57,7 +57,7 @@ namespace DayflowSharp
                 FullSummary.Visibility = Visibility.Visible;
                 InnerPlayer.Visibility = Visibility.Visible;
                 InnerControls.Visibility = Visibility.Visible;
-                ExpandBtn.Content = "¡ø";
+                ExpandBtn.Content = "æ”¶èµ·";
                 if (!string.IsNullOrEmpty(_videoPath) && File.Exists(_videoPath))
                 {
                     InnerPlayer.Source = new Uri(_videoPath);
@@ -69,7 +69,7 @@ namespace DayflowSharp
                 FullSummary.Visibility = Visibility.Collapsed;
                 InnerPlayer.Visibility = Visibility.Collapsed;
                 InnerControls.Visibility = Visibility.Collapsed;
-                ExpandBtn.Content = "¨‹";
+                ExpandBtn.Content = "å±•å¼€";
             }
         }
 

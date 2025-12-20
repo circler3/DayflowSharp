@@ -42,6 +42,8 @@
                 <ListBox ItemsSource="{Binding Chunks}" HorizontalContentAlignment="Stretch" BorderThickness="0">
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="VerticalContentAlignment" Value="Center"/>
                             <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}" />
                             <Setter Property="ContextMenu">
                                 <Setter.Value>

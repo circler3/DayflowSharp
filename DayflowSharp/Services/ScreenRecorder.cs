@@ -104,6 +104,11 @@ namespace DayflowSharp.Services
                             Logger.Error("Error while writing frame: " + ex.Message);
                         }
                     }
+                    else
+                    {
+                        // Capture failed (e.g. screen locked), wait a bit
+                        Thread.Sleep(1000);
+                    }
 
                     var frameElapsed = (int)(DateTime.UtcNow - frameStart).TotalMilliseconds;
                     var sleep = Math.Max(0, intervalMs - frameElapsed);
@@ -116,6 +121,28 @@ namespace DayflowSharp.Services
                 {
                     writer?.Release();
                     writer?.Dispose();
+                    
+                    // Handle the last partial chunk
+                    if (currentFilename != null && File.Exists(currentFilename))
+                    {
+                        var info = new FileInfo(currentFilename);
+                        // If file is too small (e.g. < 5 seconds or < 100KB), delete it to avoid noise
+                        var duration = (DateTime.UtcNow - chunkStart).TotalSeconds;
+                        if (duration < 5 || info.Length < 1024 * 10) 
+                        {
+                            try 
+                            { 
+                                File.Delete(currentFilename); 
+                                Logger.Info($"Deleted short/empty chunk on stop: {currentFilename} ({duration:F1}s)");
+                            } 
+                            catch { }
+                        }
+                        else
+                        {
+                            // Save it
+                            OnChunkSaved?.Invoke(currentFilename, chunkStart, DateTime.UtcNow);
+                        }
+                    }
                 }
                 catch { }
             }
@@ -126,6 +153,8 @@ namespace DayflowSharp.Services
             try
             {
                 var screen = System.Windows.Forms.Screen.PrimaryScreen;
+                if (screen == null || screen.Bounds.Width <= 0 || screen.Bounds.Height <= 0) return null;
+
                 var bmp = new Bitmap(screen.Bounds.Width, screen.Bounds.Height, PixelFormat.Format24bppRgb);
                 using var g = Graphics.FromImage(bmp);
                 g.CopyFromScreen(screen.Bounds.Left, screen.Bounds.Top, 0, 0, screen.Bounds.Size);

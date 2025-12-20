@@ -9,7 +9,6 @@ namespace DayflowSharp.Services.AI
 {
     public class OllamaProvider : IAIProvider
     {
-        private readonly HttpClient _http = new HttpClient { Timeout = System.TimeSpan.FromSeconds(120) };
         private readonly string _baseUrl;
         public OllamaProvider(string baseUrl = "http://localhost:11434")
         {
@@ -18,7 +17,8 @@ namespace DayflowSharp.Services.AI
 
         public async Task<string> GenerateTextAsync(string prompt, string model, int timeoutSeconds, IEnumerable<string>? imagesBase64 = null)
         {
-            _http.Timeout = System.TimeSpan.FromSeconds(timeoutSeconds);
+            using var client = new HttpClient();
+            client.Timeout = System.TimeSpan.FromSeconds(timeoutSeconds);
 
             if (imagesBase64 == null || !imagesBase64.Any())
             {
@@ -28,7 +28,7 @@ namespace DayflowSharp.Services.AI
                     prompt = prompt,
                     stream = false
                 };
-                var resp = await _http.PostAsJsonAsync($"{_baseUrl}/api/generate", payload);
+                var resp = await client.PostAsJsonAsync($"{_baseUrl}/api/generate", payload);
                 resp.EnsureSuccessStatusCode();
                 var json = await resp.Content.ReadAsStringAsync();
                 using var doc = JsonDocument.Parse(json);
@@ -48,7 +48,7 @@ namespace DayflowSharp.Services.AI
                     ["images"] = imagesBase64.ToArray()
                 };
 
-                var resp = await _http.PostAsJsonAsync($"{_baseUrl}/api/generate", payload);
+                var resp = await client.PostAsJsonAsync($"{_baseUrl}/api/generate", payload);
                 resp.EnsureSuccessStatusCode();
                 var json = await resp.Content.ReadAsStringAsync();
                 using var doc = JsonDocument.Parse(json);

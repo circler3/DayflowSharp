@@ -108,6 +108,44 @@ namespace DayflowSharp.Services
             catch { }
         }
 
+        public void CleanupDuplicates()
+        {
+            try
+            {
+                using var db = new AppDbContext(_baseDir);
+                // Group by TimelapsePath to find duplicates
+                var allActivities = db.TimelineActivities.ToList();
+                var duplicates = allActivities
+                    .GroupBy(x => x.TimelapsePath)
+                    .Where(g => g.Count() > 1)
+                    .ToList();
+
+                if (duplicates.Any())
+                {
+                    foreach (var group in duplicates)
+                    {
+                        // Keep the one with content, or the latest one
+                        var keep = group
+                            .OrderByDescending(x => !string.IsNullOrWhiteSpace(x.Title)) // Prefer content
+                            .ThenByDescending(x => x.Id) // Then latest ID
+                            .First();
+                        
+                        var remove = group.Where(x => x.Id != keep.Id).ToList();
+                        if (remove.Any())
+                        {
+                            db.TimelineActivities.RemoveRange(remove);
+                        }
+                    }
+                    db.SaveChanges();
+                    Logger.Info($"Cleaned up duplicate activities for {duplicates.Count} files.");
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Failed to cleanup duplicates: {ex.Message}");
+            }
+        }
+
         public IEnumerable<(string path, DateTime start, DateTime end)> GetChunksForDate(DateTime date)
         {
             using var db = new AppDbContext(_baseDir);

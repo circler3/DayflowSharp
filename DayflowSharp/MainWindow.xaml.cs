@@ -27,6 +27,10 @@ namespace DayflowSharp
             _config = Config.Load();
             SetupTray();
             _storage = new Services.StorageService(Config.ConfigDir);
+            
+            // Cleanup duplicates on startup
+            Task.Run(() => _storage.CleanupDuplicates());
+
             this.Loaded += (s, e) => { InitializeLogs(); InitializeEmbeddedViews(); };
             StartRecorder();
 
@@ -181,6 +185,12 @@ namespace DayflowSharp
                                 if (root.TryGetProperty("category", out var c)) categoryRaw = c.GetString() ?? string.Empty;
                             }
 
+                            // Fallback for empty title
+                            if (string.IsNullOrWhiteSpace(title))
+                            {
+                                title = System.IO.Path.GetFileName(act.Path);
+                            }
+
                             var category = Services.AI.PromptTemplates.ParseCategory(categoryRaw);
 
                             // Save structured analysis
@@ -198,6 +208,13 @@ namespace DayflowSharp
                     catch (Exception ex)
                     {
                         Logger.Error($"[Scheduled Analysis] Failed to analyze {act.Path}: {ex.Message}");
+                        // Mark as failed so we don't retry forever (save with empty title/summary but updated timestamp?)
+                        // Or better: save a placeholder
+                        try 
+                        {
+                            _storage.SaveActivityAnalysis(act.Path, "分析失败", $"AI 分析出错: {ex.Message}", "其他");
+                        }
+                        catch {}
                     }
                 }
             }
@@ -276,6 +293,10 @@ namespace DayflowSharp
 
         private void StartRecorder()
         {
+            // Ensure previous instances are stopped
+            try { _recorder?.Stop(); } catch { }
+            try { _cleanupTimer?.Stop(); } catch { }
+
             var outDir = Path.Combine(Config.ConfigDir, "chunks", DateTime.Now.ToString("yyyyMMdd"));
             Directory.CreateDirectory(outDir);
             Func<bool> isIdle = () => _config.Recording.IgnoreIdle && Services.IdleService.IsIdle(_config.Recording.IdleThresholdSeconds);
