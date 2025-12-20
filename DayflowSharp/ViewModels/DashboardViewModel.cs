@@ -7,6 +7,8 @@ using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DayflowSharp.Services;
+using LiveCharts;
+using LiveCharts.Wpf;
 
 namespace DayflowSharp.ViewModels
 {
@@ -25,6 +27,19 @@ namespace DayflowSharp.ViewModels
         public double BarWidth { get; set; } // For simple bar chart binding
     }
 
+    public enum DashboardTimeRange
+    {
+        Day,
+        Week,
+        Month
+    }
+
+    public class TimeRangeOption
+    {
+        public string Name { get; set; } = string.Empty;
+        public DashboardTimeRange Value { get; set; }
+    }
+
     public partial class DashboardViewModel : ObservableObject
     {
         private readonly StorageService _storage;
@@ -32,8 +47,28 @@ namespace DayflowSharp.ViewModels
         public DashboardViewModel(StorageService storage)
         {
             _storage = storage;
-            WeeklyTrend = new ObservableCollection<ChartDataPoint>();
             CategoryStats = new ObservableCollection<CategoryStat>();
+            ProjectStats = new ObservableCollection<CategoryStat>();
+            AppStats = new ObservableCollection<CategoryStat>();
+            
+            TrendSeries = new SeriesCollection();
+            YFormatter = value => value.ToString("F1");
+            
+            Refresh();
+        }
+
+        public List<TimeRangeOption> TimeRangeOptions { get; } = new List<TimeRangeOption>
+        {
+            new TimeRangeOption { Name = "今日", Value = DashboardTimeRange.Day },
+            new TimeRangeOption { Name = "本周", Value = DashboardTimeRange.Week },
+            new TimeRangeOption { Name = "本月", Value = DashboardTimeRange.Month }
+        };
+
+        [ObservableProperty]
+        private DashboardTimeRange _selectedTimeRange = DashboardTimeRange.Day;
+
+        partial void OnSelectedTimeRangeChanged(DashboardTimeRange value)
+        {
             Refresh();
         }
 
@@ -41,82 +76,163 @@ namespace DayflowSharp.ViewModels
         private string _totalDurationText = "0分钟";
 
         [ObservableProperty]
-        private string _workDurationText = "0分钟";
+        private string _topProjectText = "无";
 
         [ObservableProperty]
-        private string _focusScoreText = "0%";
+        private string _avgProductivityText = "-";
 
         [ObservableProperty]
-        private PointCollection _trendPoints = new PointCollection();
+        private string _timeRangeText = "";
+
+        public SeriesCollection TrendSeries { get; set; }
+        public string[] TrendLabels { get; set; } = Array.Empty<string>();
+        public Func<double, string> YFormatter { get; set; }
 
         [ObservableProperty]
-        private PointCollection _trendFillPoints = new PointCollection();
+        private double _trendMaxY = 10;
 
-        public ObservableCollection<ChartDataPoint> WeeklyTrend { get; }
         public ObservableCollection<CategoryStat> CategoryStats { get; }
+        public ObservableCollection<CategoryStat> ProjectStats { get; }
+        public ObservableCollection<CategoryStat> AppStats { get; }
 
         [RelayCommand]
         private void Refresh()
         {
             var today = DateTime.Today;
+            DateTime start, end;
+
+            switch (SelectedTimeRange)
+            {
+                case DashboardTimeRange.Week:
+                    int diff = (7 + (today.DayOfWeek - DayOfWeek.Monday)) % 7;
+                    start = today.AddDays(-diff);
+                    end = start.AddDays(7);
+                    break;
+                case DashboardTimeRange.Month:
+                    start = new DateTime(today.Year, today.Month, 1);
+                    end = start.AddMonths(1);
+                    break;
+                case DashboardTimeRange.Day:
+                default:
+                    start = today;
+                    end = today.AddDays(1);
+                    break;
+            }
+
+            if (SelectedTimeRange == DashboardTimeRange.Day)
+            {
+                TimeRangeText = start.ToString("yyyy年MM月dd日");
+            }
+            else
+            {
+                // end is exclusive, so display end-1 day
+                TimeRangeText = $"{start:yyyy/MM/dd} - {end.AddDays(-1):yyyy/MM/dd}";
+            }
             
-            // 1. Today's Stats
-            var activities = _storage.GetActivitiesForDate(today).ToList();
+            // 1. Stats for Range
+            var activities = _storage.GetActivities(start, end).ToList();
             double totalMinutes = activities.Sum(a => (a.End - a.Start).TotalMinutes);
             
-            // Assume "Work", "Coding", "Meeting" are productive/work categories
-            var workKeywords = new[] { "work", "coding", "meeting", "工作", "开发", "会议" };
-            double workMinutes = activities
-                .Where(a => !string.IsNullOrEmpty(a.CategoryName) && workKeywords.Any(k => a.CategoryName.ToLower().Contains(k)))
-                .Sum(a => (a.End - a.Start).TotalMinutes);
-
             TotalDurationText = FormatDuration(totalMinutes);
-            WorkDurationText = FormatDuration(workMinutes);
             
-            double focusScore = totalMinutes > 0 ? (workMinutes / totalMinutes * 100) : 0;
-            FocusScoreText = $"{focusScore:0}%";
-
-            // 2. Weekly Trend (Last 7 days)
-            WeeklyTrend.Clear();
-            var trendData = new List<ChartDataPoint>();
-            double maxVal = 0;
-            for (int i = 6; i >= 0; i--)
+            // Avg Productivity
+            double totalScore = 0;
+            double scoredDuration = 0;
+            foreach(var a in activities)
             {
-                var date = today.AddDays(-i);
-                var dayActs = _storage.GetActivitiesForDate(date);
-                double dayHours = dayActs.Sum(a => (a.End - a.Start).TotalMinutes) / 60.0;
-                if (dayHours > maxVal) maxVal = dayHours;
-                trendData.Add(new ChartDataPoint { Label = date.ToString("MM/dd"), Value = dayHours });
+                if (a.ProductivityScore > 0)
+                {
+                    var dur = (a.End - a.Start).TotalMinutes;
+                    totalScore += a.ProductivityScore * dur;
+                    scoredDuration += dur;
+                }
             }
-            
-            foreach(var p in trendData) WeeklyTrend.Add(p);
+            double avgScore = scoredDuration > 0 ? totalScore / scoredDuration : 0;
+            AvgProductivityText = avgScore > 0 ? $"{avgScore:F1}" : "-";
 
-            // Calculate Points for Viewbox (0,0 to 100,100)
-            // X goes from 0 to 100
-            // Y goes from 100 (0 value) to 0 (max value)
-            if (maxVal == 0) maxVal = 1;
-            
-            var points = new PointCollection();
-            var fillPoints = new PointCollection();
-            
-            fillPoints.Add(new System.Windows.Point(0, 100)); // Bottom-left
+            // 2. Project Stats
+            var projectGroups = activities
+                .GroupBy(a => string.IsNullOrWhiteSpace(a.ProjectName) ? "未归类" : a.ProjectName)
+                .Select(g => new { Name = g.Key, Minutes = g.Sum(a => (a.End - a.Start).TotalMinutes) })
+                .OrderByDescending(x => x.Minutes)
+                .ToList();
 
-            for (int i = 0; i < trendData.Count; i++)
+            TopProjectText = projectGroups.FirstOrDefault()?.Name ?? "无";
+
+            ProjectStats.Clear();
+            double maxProjMinutes = projectGroups.FirstOrDefault()?.Minutes ?? 1;
+            if (maxProjMinutes == 0) maxProjMinutes = 1;
+
+            foreach (var p in projectGroups.Take(5))
             {
-                double x = (i / (double)(trendData.Count - 1)) * 100;
-                double y = 100 - ((trendData[i].Value / maxVal) * 100);
-                points.Add(new System.Windows.Point(x, y));
-                fillPoints.Add(new System.Windows.Point(x, y));
+                ProjectStats.Add(new CategoryStat
+                {
+                    Name = p.Name,
+                    Hours = p.Minutes / 60.0,
+                    Percentage = totalMinutes > 0 ? (p.Minutes / totalMinutes) : 0,
+                    BarWidth = (p.Minutes / maxProjMinutes) * 200,
+                    Color = "#3498DB"
+                });
             }
-            
-            fillPoints.Add(new System.Windows.Point(100, 100)); // Bottom-right
 
-            TrendPoints = points;
-            TrendFillPoints = fillPoints;
+            // 3. App Stats
+            var appUsage = new Dictionary<string, double>();
+            foreach(var a in activities)
+            {
+                var dur = (a.End - a.Start).TotalMinutes;
+                if (!string.IsNullOrEmpty(a.AppNames))
+                {
+                    try
+                    {
+                        // Try parse as JSON array
+                        string[]? apps = null;
+                        if (a.AppNames.Trim().StartsWith("["))
+                        {
+                            apps = System.Text.Json.JsonSerializer.Deserialize<string[]>(a.AppNames);
+                        }
+                        else
+                        {
+                            apps = a.AppNames.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+                        }
 
-            // 3. Category Stats
+                        if (apps != null && apps.Any())
+                        {
+                            double splitDur = dur / apps.Length;
+                            foreach(var app in apps)
+                            {
+                                var cleanName = app.Trim();
+                                if (!appUsage.ContainsKey(cleanName)) appUsage[cleanName] = 0;
+                                appUsage[cleanName] += splitDur;
+                            }
+                        }
+                    }
+                    catch {}
+                }
+            }
+
+            var appGroups = appUsage.Select(x => new { Name = x.Key, Minutes = x.Value })
+                .OrderByDescending(x => x.Minutes)
+                .ToList();
+
+            AppStats.Clear();
+            double maxAppMinutes = appGroups.FirstOrDefault()?.Minutes ?? 1;
+            if (maxAppMinutes == 0) maxAppMinutes = 1;
+
+            foreach (var c in appGroups.Take(5))
+            {
+                AppStats.Add(new CategoryStat
+                {
+                    Name = c.Name,
+                    Hours = c.Minutes / 60.0,
+                    Percentage = totalMinutes > 0 ? (c.Minutes / totalMinutes) : 0,
+                    BarWidth = (c.Minutes / maxAppMinutes) * 200,
+                    Color = "#9B59B6"
+                });
+            }
+
+            // 4. Category Stats
             CategoryStats.Clear();
-            var groups = activities
+            var catGroups = activities
                 .GroupBy(a => !string.IsNullOrEmpty(a.CategoryName) ? a.CategoryName : "未分类")
                 .Select(g => new 
                 { 
@@ -127,10 +243,10 @@ namespace DayflowSharp.ViewModels
                 .OrderByDescending(x => x.Minutes)
                 .ToList();
 
-            double maxCatMinutes = groups.FirstOrDefault()?.Minutes ?? 1;
+            double maxCatMinutes = catGroups.FirstOrDefault()?.Minutes ?? 1;
             if (maxCatMinutes == 0) maxCatMinutes = 1;
 
-            foreach (var g in groups)
+            foreach (var g in catGroups)
             {
                 var hours = g.Minutes / 60.0;
                 var color = !string.IsNullOrEmpty(g.Color) ? g.Color : "#95A5A6";
@@ -140,9 +256,70 @@ namespace DayflowSharp.ViewModels
                     Hours = hours,
                     Color = color,
                     Percentage = totalMinutes > 0 ? (g.Minutes / totalMinutes) : 0,
-                    BarWidth = (g.Minutes / maxCatMinutes) * 200 // Max width 200
+                    BarWidth = (g.Minutes / maxCatMinutes) * 200
                 });
             }
+
+            // 5. Trend Chart
+            var trendValues = new ChartValues<double>();
+            var labels = new List<string>();
+            double maxVal = 0;
+
+            if (SelectedTimeRange == DashboardTimeRange.Day)
+            {
+                // Hourly trend
+                for (int i = 0; i < 24; i++)
+                {
+                    var hourStart = start.AddHours(i);
+                    var hourEnd = hourStart.AddHours(1);
+                    
+                    double hourMinutes = activities
+                        .Where(a => a.Start < hourEnd && a.End > hourStart)
+                        .Sum(a => {
+                            var s = a.Start > hourStart ? a.Start : hourStart;
+                            var e = a.End < hourEnd ? a.End : hourEnd;
+                            return (e - s).TotalMinutes;
+                        });
+                    
+                    double val = hourMinutes; // Minutes
+                    if (val > maxVal) maxVal = val;
+                    trendValues.Add(val);
+                    labels.Add($"{i}");
+                }
+            }
+            else
+            {
+                // Daily trend
+                int days = (end - start).Days;
+                for (int i = 0; i < days; i++)
+                {
+                    var date = start.AddDays(i);
+                    var dayEnd = date.AddDays(1);
+                    double dayMinutes = activities
+                        .Where(a => a.Start >= date && a.Start < dayEnd)
+                        .Sum(a => (a.End - a.Start).TotalMinutes);
+                    
+                    double val = dayMinutes / 60.0; // Hours
+                    if (val > maxVal) maxVal = val;
+                    trendValues.Add(val);
+                    labels.Add(date.ToString("MM/dd"));
+                }
+            }
+
+            TrendSeries.Clear();
+            TrendSeries.Add(new LineSeries
+            {
+                Title = SelectedTimeRange == DashboardTimeRange.Day ? "分钟" : "小时",
+                Values = trendValues,
+                PointGeometry = DefaultGeometries.Circle,
+                PointGeometrySize = 6,
+                LineSmoothness = 0.5, // Curved lines
+                Stroke = new SolidColorBrush(System.Windows.Media.Color.FromRgb(33, 150, 243)), // #2196F3
+                Fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(50, 33, 150, 243)) // Transparent Blue
+            });
+
+            TrendLabels = labels.ToArray();
+            OnPropertyChanged(nameof(TrendLabels)); // Notify UI to update labels
         }
 
         private string FormatDuration(double minutes)

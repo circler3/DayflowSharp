@@ -33,7 +33,11 @@ namespace DayflowSharp
             // Cleanup duplicates on startup
             Task.Run(() => _storage.CleanupDuplicates());
 
-            this.Loaded += (s, e) => { InitializeLogs(); InitializeEmbeddedViews(); };
+            this.Loaded += (s, e) => { 
+                InitializeLogs(); 
+                InitializeEmbeddedViews();
+                Task.Run(() => CheckAndPerformBackup());
+            };
             StartRecorder();
 
             // Subscribe logger events
@@ -41,6 +45,45 @@ namespace DayflowSharp
 
             // Setup scheduled analysis
             SetupAnalysisTimer();
+        }
+
+        private void CheckAndPerformBackup()
+        {
+            if (!_config.Data.AutoBackup) return;
+
+            try
+            {
+                var backupDir = Path.Combine(Config.ConfigDir, "backups");
+                Directory.CreateDirectory(backupDir);
+
+                var todayBackupName = $"dayflow_backup_{DateTime.Now:yyyyMMdd}.db";
+                var backupPath = Path.Combine(backupDir, todayBackupName);
+
+                if (!File.Exists(backupPath))
+                {
+                    _storage.BackupDatabase(backupPath);
+                    Logger.Info($"[Backup] Auto backup created: {todayBackupName}");
+                }
+
+                // Cleanup old backups
+                var retentionDays = _config.Data.BackupRetentionDays;
+                if (retentionDays > 0)
+                {
+                    var files = Directory.GetFiles(backupDir, "dayflow_backup_*.db");
+                    foreach (var file in files)
+                    {
+                        var fi = new FileInfo(file);
+                        if ((DateTime.Now - fi.CreationTime).TotalDays > retentionDays)
+                        {
+                            try { File.Delete(file); } catch { }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Backup] Auto backup failed: {ex.Message}");
+            }
         }
 
         private void SetupAnalysisTimer()
@@ -430,12 +473,14 @@ namespace DayflowSharp
     public record RecordingConfig(double Fps = 0.2, int ChunkDurationSeconds = 15, int RetentionDays = 3, string VideoQuality = "medium", bool IgnoreIdle = true, int IdleThresholdSeconds = 300);
     public record AnalysisConfig(string Provider = "ollama", string ModelName = "qwen3-vl:8b", string DailySummaryModelName = "qwen3-vl:8b", int AnalysisIntervalMinutes = 15, int ContextWindowMinutes = 60, bool AutoCategorize = true, bool AutoDailySummary = true, string DailySummaryTime = "22:00", int LlmTimeoutSeconds = 120);
     public record UIConfig(string Theme = "light", string Language = "en", bool ShowNotifications = true, bool MinimizeToTray = true);
+    public record DataConfig(bool AutoBackup = false, int BackupRetentionDays = 7, string BackupPath = "");
 
     public class Config
     {
         public RecordingConfig Recording { get; set; } = new RecordingConfig();
         public AnalysisConfig Analysis { get; set; } = new AnalysisConfig();
         public UIConfig Ui { get; set; } = new UIConfig();
+        public DataConfig Data { get; set; } = new DataConfig();
 
         // Base directory moved to executable's data folder
         public static string ConfigDir => Path.Combine(AppContext.BaseDirectory, "data");

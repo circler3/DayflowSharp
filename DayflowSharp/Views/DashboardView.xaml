@@ -4,8 +4,43 @@
              xmlns:sys="clr-namespace:System;assembly=mscorlib"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:lvc="clr-namespace:LiveCharts.Wpf;assembly=LiveCharts.Wpf"
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="800">
+    <UserControl.Resources>
+        <Style x:Key="ModernTabItem" TargetType="TabItem">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Grid>
+                            <Border Name="Border" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,3" Margin="0,0,15,0" Padding="5,8">
+                                <ContentPresenter x:Name="ContentSite"
+                                                  VerticalAlignment="Center"
+                                                  HorizontalAlignment="Center"
+                                                  ContentSource="Header"
+                                                  RecognizesAccessKey="True"/>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Border" Property="BorderBrush" Value="#2196F3" />
+                                <Setter Property="Foreground" Value="#2C3E50" />
+                                <Setter Property="FontWeight" Value="Bold" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="False">
+                                <Setter TargetName="Border" Property="BorderBrush" Value="Transparent" />
+                                <Setter Property="Foreground" Value="#95A5A6" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#3498DB" />
+                                <Setter Property="Cursor" Value="Hand"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/> <!-- Header -->
@@ -16,7 +51,23 @@
         <!-- Header -->
         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,20">
             <TextBlock Text="仪表盘" FontSize="28" FontWeight="Bold" Foreground="#2C3E50"/>
-            <TextBlock Text="{Binding Source={x:Static sys:DateTime.Today}, StringFormat='{}{0:yyyy年MM月dd日}'}" DockPanel.Dock="Right" Foreground="#95A5A6" VerticalAlignment="Bottom" FontSize="16"/>
+            
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+                <ComboBox ItemsSource="{Binding TimeRangeOptions}" 
+                          SelectedValue="{Binding SelectedTimeRange}" 
+                          SelectedValuePath="Value" 
+                          DisplayMemberPath="Name"
+                          Width="120" Height="30" Padding="10,0"
+                          Margin="0,0,15,0" VerticalContentAlignment="Center"
+                          Background="White" BorderBrush="#E0E0E0" BorderThickness="1">
+                    <ComboBox.Resources>
+                        <Style TargetType="Border">
+                            <Setter Property="CornerRadius" Value="6"/>
+                        </Style>
+                    </ComboBox.Resources>
+                </ComboBox>
+                <TextBlock Text="{Binding TimeRangeText}" Foreground="#95A5A6" VerticalAlignment="Center" FontSize="16"/>
+            </StackPanel>
         </DockPanel>
 
         <!-- Cards -->
@@ -38,7 +89,7 @@
                 </StackPanel>
             </Border>
 
-            <!-- Card 2: Work Duration -->
+            <!-- Card 2: Avg Productivity -->
             <Border CornerRadius="12" Margin="0,0,15,0" Padding="20">
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -50,12 +101,12 @@
                     <DropShadowEffect Color="#64B5F6" BlurRadius="10" ShadowDepth="3" Opacity="0.3"/>
                 </Border.Effect>
                 <StackPanel>
-                    <TextBlock Text="工作时长" Foreground="White" Opacity="0.9" FontSize="14"/>
-                    <TextBlock Text="{Binding WorkDurationText}" Foreground="White" FontSize="32" FontWeight="Bold" Margin="0,8,0,0"/>
+                    <TextBlock Text="平均生产力 (1-10)" Foreground="White" Opacity="0.9" FontSize="14"/>
+                    <TextBlock Text="{Binding AvgProductivityText}" Foreground="White" FontSize="32" FontWeight="Bold" Margin="0,8,0,0"/>
                 </StackPanel>
             </Border>
 
-            <!-- Card 3: Focus Score -->
+            <!-- Card 3: Top Project -->
             <Border CornerRadius="12" Padding="20">
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -67,8 +118,8 @@
                     <DropShadowEffect Color="#B39DDB" BlurRadius="10" ShadowDepth="3" Opacity="0.3"/>
                 </Border.Effect>
                 <StackPanel>
-                    <TextBlock Text="专注度" Foreground="White" Opacity="0.9" FontSize="14"/>
-                    <TextBlock Text="{Binding FocusScoreText}" Foreground="White" FontSize="32" FontWeight="Bold" Margin="0,8,0,0"/>
+                    <TextBlock Text="最活跃项目" Foreground="White" Opacity="0.9" FontSize="14"/>
+                    <TextBlock Text="{Binding TopProjectText}" Foreground="White" FontSize="24" FontWeight="Bold" Margin="0,8,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </Border>
         </UniformGrid>
@@ -92,112 +143,117 @@
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Text="每周活动趋势" FontWeight="Bold" FontSize="16" Foreground="#34495E" Margin="0,0,0,15"/>
+                    <TextBlock Text="活动趋势" FontWeight="Bold" FontSize="16" Foreground="#34495E" Margin="0,0,0,15"/>
 
                     <!-- Chart Area -->
-                    <Grid Grid.Row="1" Margin="10,0,10,0">
-                        <!-- Y-Axis Grid Lines (Simple) -->
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="*"/>
-                                <RowDefinition Height="*"/>
-                                <RowDefinition Height="*"/>
-                                <RowDefinition Height="*"/>
-                            </Grid.RowDefinitions>
-                            <Border BorderBrush="#F0F0F0" BorderThickness="0,1,0,0" Grid.Row="0"/>
-                            <Border BorderBrush="#F0F0F0" BorderThickness="0,1,0,0" Grid.Row="1"/>
-                            <Border BorderBrush="#F0F0F0" BorderThickness="0,1,0,0" Grid.Row="2"/>
-                            <Border BorderBrush="#F0F0F0" BorderThickness="0,1,0,0" Grid.Row="3"/>
-                        </Grid>
-                        
-                        <!-- Chart -->
-                        <Viewbox Stretch="Fill">
-                            <Grid Width="100" Height="100">
-                                <Polygon Points="{Binding TrendFillPoints}" Fill="#E3F2FD" Opacity="0.8"/>
-                                <Polyline Points="{Binding TrendPoints}" Stroke="#2196F3" StrokeThickness="2"/>
-                                <ItemsControl ItemsSource="{Binding TrendPoints}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <Canvas/>
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemContainerStyle>
-                                        <Style TargetType="ContentPresenter">
-                                            <Setter Property="Canvas.Left" Value="{Binding X}"/>
-                                            <Setter Property="Canvas.Top" Value="{Binding Y}"/>
-                                            <Setter Property="RenderTransform">
-                                                <Setter.Value>
-                                                    <TranslateTransform X="-2.5" Y="-2.5"/>
-                                                </Setter.Value>
-                                            </Setter>
-                                        </Style>
-                                    </ItemsControl.ItemContainerStyle>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Ellipse Width="5" Height="5" Fill="White" Stroke="#2196F3" StrokeThickness="1.5"/>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </Grid>
-                        </Viewbox>
+                    <Grid Grid.Row="1" Margin="0,0,10,0">
+                        <lvc:CartesianChart Series="{Binding TrendSeries}" LegendLocation="None" Margin="0,10,0,0">
+                            <lvc:CartesianChart.AxisX>
+                                <lvc:Axis Labels="{Binding TrendLabels}">
+                                    <lvc:Axis.Separator>
+                                        <lvc:Separator Step="1" StrokeThickness="0" />
+                                    </lvc:Axis.Separator>
+                                </lvc:Axis>
+                            </lvc:CartesianChart.AxisX>
+                            <lvc:CartesianChart.AxisY>
+                                <lvc:Axis LabelFormatter="{Binding YFormatter}" MinValue="0">
+                                    <lvc:Axis.Separator>
+                                        <lvc:Separator Stroke="#F0F0F0" />
+                                    </lvc:Axis.Separator>
+                                </lvc:Axis>
+                            </lvc:CartesianChart.AxisY>
+                        </lvc:CartesianChart>
                     </Grid>
-
-                    <!-- X-Axis Labels -->
-                    <ItemsControl Grid.Row="2" ItemsSource="{Binding WeeklyTrend}" Margin="0,10,0,0">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <UniformGrid Rows="1"/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Label}" FontSize="10" Foreground="#95A5A6" HorizontalAlignment="Center"/>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
                 </Grid>
             </Border>
 
             <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="Transparent"/>
 
-            <!-- Right Chart: Category Stats -->
+            <!-- Right Chart: Stats Tabs -->
             <Border Grid.Column="2" Background="White" CornerRadius="12" Margin="0,0,0,0" Padding="20">
                 <Border.Effect>
                     <DropShadowEffect Color="#E0E0E0" BlurRadius="15" ShadowDepth="0" Opacity="0.5"/>
                 </Border.Effect>
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-                    <TextBlock Text="活动分类统计" FontWeight="Bold" FontSize="16" Foreground="#34495E" Margin="0,0,0,15"/>
-
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding CategoryStats}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Margin="0,0,0,15">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" MinWidth="60"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        
-                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Foreground="#34495E" Margin="0,0,10,0"/>
-                                        
-                                        <!-- Bar -->
-                                        <Grid Grid.Column="1" Height="24">
-                                            <Border Background="#F5F6FA" CornerRadius="4"/>
-                                            <Border HorizontalAlignment="Left" Width="{Binding BarWidth}" Background="{Binding Color}" CornerRadius="4"/>
+                <TabControl BorderThickness="0" Background="Transparent" ItemContainerStyle="{StaticResource ModernTabItem}">
+                    
+                    <!-- Projects Tab -->
+                    <TabItem Header="项目分布">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+                            <ItemsControl ItemsSource="{Binding ProjectStats}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,15">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <DockPanel Grid.Row="0" Margin="0,0,0,5">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#34495E"/>
+                                                <TextBlock Text="{Binding Hours, StringFormat={}{0:F1}h}" DockPanel.Dock="Right" Foreground="#7F8C8D"/>
+                                            </DockPanel>
+                                            <Grid Grid.Row="1" Height="8">
+                                                <Border Background="#ECF0F1" CornerRadius="4"/>
+                                                <Border Background="{Binding Color}" CornerRadius="4" HorizontalAlignment="Left" Width="{Binding BarWidth}"/>
+                                            </Grid>
                                         </Grid>
-                                        
-                                        <TextBlock Grid.Column="2" Text="{Binding Hours, StringFormat={}{0:0.0}h}" VerticalAlignment="Center" Foreground="#95A5A6" Margin="10,0,0,0" FontSize="12"/>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- Apps Tab -->
+                    <TabItem Header="应用使用">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+                            <ItemsControl ItemsSource="{Binding AppStats}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,15">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <DockPanel Grid.Row="0" Margin="0,0,0,5">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#34495E"/>
+                                                <TextBlock Text="{Binding Hours, StringFormat={}{0:F1}h}" DockPanel.Dock="Right" Foreground="#7F8C8D"/>
+                                            </DockPanel>
+                                            <Grid Grid.Row="1" Height="8">
+                                                <Border Background="#ECF0F1" CornerRadius="4"/>
+                                                <Border Background="{Binding Color}" CornerRadius="4" HorizontalAlignment="Left" Width="{Binding BarWidth}"/>
+                                            </Grid>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- Categories Tab -->
+                    <TabItem Header="分类统计">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+                            <ItemsControl ItemsSource="{Binding CategoryStats}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,15">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <DockPanel Grid.Row="0" Margin="0,0,0,5">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#34495E"/>
+                                                <TextBlock Text="{Binding Hours, StringFormat={}{0:F1}h}" DockPanel.Dock="Right" Foreground="#7F8C8D"/>
+                                            </DockPanel>
+                                            <Grid Grid.Row="1" Height="8">
+                                                <Border Background="#ECF0F1" CornerRadius="4"/>
+                                                <Border Background="{Binding Color}" CornerRadius="4" HorizontalAlignment="Left" Width="{Binding BarWidth}"/>
+                                            </Grid>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </TabItem>
+                </TabControl>
             </Border>
         </Grid>
     </Grid>

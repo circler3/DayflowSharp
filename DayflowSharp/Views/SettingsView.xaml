@@ -46,6 +46,7 @@
                 <RowDefinition Height="Auto"/> <!-- Recording -->
                 <RowDefinition Height="Auto"/> <!-- Analysis -->
                 <RowDefinition Height="Auto"/> <!-- UI -->
+                <RowDefinition Height="Auto"/> <!-- Data -->
                 <RowDefinition Height="Auto"/> <!-- Save -->
             </Grid.RowDefinitions>
 
@@ -166,8 +167,20 @@
                 </StackPanel>
             </GroupBox>
 
+            <!-- Data Settings -->
+            <GroupBox Grid.Row="4" Header="数据管理">
+                <StackPanel>
+                    <CheckBox Content="每日自动备份数据库" IsChecked="{Binding AutoBackup, Mode=TwoWay}" Margin="0,0,0,12"/>
+                    
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="立即备份" Command="{Binding BackupNowCommand}" Padding="12,6" Margin="0,0,12,0"/>
+                        <Button Content="导入数据库" Command="{Binding ImportDatabaseCommand}" Padding="12,6"/>
+                    </StackPanel>
+                </StackPanel>
+            </GroupBox>
+
             <!-- Save Button -->
-            <Button Grid.Row="4" Content="保存设置" Command="{Binding SaveCommand}" 
+            <Button Grid.Row="5" Content="保存设置" Command="{Binding SaveCommand}" 
                     HorizontalAlignment="Right" Padding="24,10" FontSize="16" Margin="0,10,0,0"/>
         </Grid>
     </ScrollViewer>

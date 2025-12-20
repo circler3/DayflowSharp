@@ -327,6 +327,18 @@ namespace DayflowSharp.Services
             return _mapper.EntityListToModelList(entities);
         }
 
+        public IEnumerable<TimelineActivity> GetActivities(DateTime start, DateTime end)
+        {
+            using var db = new AppDbContext(_baseDir);
+            var entities = db.TimelineActivities
+                .Include(a => a.Category)
+                .Where(a => a.StartTime >= start && a.StartTime < end)
+                .OrderBy(a => a.StartTime)
+                .ToList();
+
+            return _mapper.EntityListToModelList(entities);
+        }
+
         public DailySummaryEntity? GetDailySummary(DateTime date)
         {
             using var db = new AppDbContext(_baseDir);
@@ -468,6 +480,41 @@ namespace DayflowSharp.Services
                 db.SaveChanges();
             }
             catch { }
+        }
+
+        public void BackupDatabase(string destinationPath)
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(destinationPath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                
+                // Use SqliteConnection to perform online backup if possible, or just file copy
+                // File copy is simplest but requires no locks.
+                // Let's try file copy first.
+                File.Copy(_dbPath, destinationPath, true);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Backup failed: {ex.Message}");
+                throw;
+            }
+        }
+
+        public void ImportDatabase(string sourcePath)
+        {
+            try
+            {
+                // Clear connection pools to release file locks
+                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+                
+                File.Copy(sourcePath, _dbPath, true);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Import failed: {ex.Message}");
+                throw;
+            }
         }
     }
 }
