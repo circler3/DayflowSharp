@@ -42,6 +42,14 @@ namespace DayflowSharp
                 {
                     try
                     {
+                        foreach (var name in candidates)
+                        {
+                            vmType = asm.GetType(name, throwOnError: false, ignoreCase: false);
+                            if (vmType != null) break;
+                        }
+
+                        if (vmType != null) break;
+
                         vmType = Array.Find(asm.GetTypes(), t => t.Name.Equals(viewName + "ViewModel", StringComparison.Ordinal));
                         if (vmType != null) break;
                     }

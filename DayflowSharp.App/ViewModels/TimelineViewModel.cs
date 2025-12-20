@@ -2,10 +2,9 @@ using System;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using DayflowSharp.Services;
 using DayflowSharp.Models;
+using DayflowSharp.Services;
 using System.Diagnostics;
-using CommunityToolkit.Mvvm.Messaging;
 
 namespace DayflowSharp.ViewModels
 {
@@ -34,7 +33,6 @@ namespace DayflowSharp.ViewModels
 
         partial void OnSelectedDateChanged(DateTime value)
         {
-            // execute load command when SelectedDate changes
             LoadForDateCommand.Execute(value);
         }
 
@@ -91,7 +89,6 @@ namespace DayflowSharp.ViewModels
             try { Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true }); } catch { }
         }
 
-        // Preview controls bound to UI buttons
         [RelayCommand]
         private void PreviewPlay()
         {

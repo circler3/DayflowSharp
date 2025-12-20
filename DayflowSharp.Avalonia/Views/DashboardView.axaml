@@ -1,0 +1,179 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DayflowSharp.ViewModels"
+             xmlns:conv="using:DayflowSharp.Avalonia.Converters"
+             xmlns:lvc="clr-namespace:LiveChartsCore.SkiaSharpView.Avalonia;assembly=LiveChartsCore.SkiaSharpView.Avalonia"
+             x:Class="DayflowSharp.Avalonia.Views.DashboardView"
+             x:DataType="vm:DashboardPageViewModel">
+
+  <UserControl.Resources>
+    <conv:HexToBrushConverter x:Key="HexToBrush" />
+  </UserControl.Resources>
+
+  <UserControl.Styles>
+    <!-- WPF-like ModernTabItem for the right stats TabControl -->
+    <Style Selector="TabControl.StatsTabs TabItem">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0,0,0,3" />
+      <Setter Property="Padding" Value="5,8" />
+      <Setter Property="Margin" Value="0,0,15,0" />
+      <Setter Property="Foreground" Value="#95A5A6" />
+      <Setter Property="FontWeight" Value="Normal" />
+    </Style>
+
+    <Style Selector="TabControl.StatsTabs TabItem:selected">
+      <Setter Property="BorderBrush" Value="#2196F3" />
+      <Setter Property="Foreground" Value="#2C3E50" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+
+    <Style Selector="TabControl.StatsTabs TabItem:pointerover">
+      <Setter Property="Foreground" Value="#3498DB" />
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <Grid Margin="20" RowDefinitions="Auto,Auto,*">
+      <!-- Header -->
+      <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,20">
+        <TextBlock Text="仪表盘" FontSize="28" FontWeight="Bold" Foreground="#2C3E50" />
+
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10" VerticalAlignment="Bottom">
+          <ComboBox ItemsSource="{Binding TimeRangeOptions}"
+                    SelectedItem="{Binding SelectedTimeRangeOption}"
+                    Width="120"
+                    Height="30">
+            <ComboBox.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Name}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock Text="{Binding TimeRangeText}" Foreground="#95A5A6" VerticalAlignment="Center" FontSize="16" />
+        </StackPanel>
+      </DockPanel>
+
+      <!-- Cards -->
+      <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="15" Margin="0,0,0,20">
+        <Border Grid.Column="0" CornerRadius="12" Padding="20" MinHeight="108" BoxShadow="0 3 10 0 #4DFFB74D">
+          <Border.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+              <GradientStop Color="#FFB74D" Offset="0" />
+              <GradientStop Color="#FF9800" Offset="1" />
+            </LinearGradientBrush>
+          </Border.Background>
+          <StackPanel>
+            <TextBlock Text="今日总时长" Foreground="White" Opacity="0.9" FontSize="14" />
+            <TextBlock Text="{Binding TotalDurationText}" Foreground="White" FontSize="32" FontWeight="Bold" Margin="0,8,0,0" />
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="1" CornerRadius="12" Padding="20" MinHeight="108" BoxShadow="0 3 10 0 #4D64B5F6">
+          <Border.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+              <GradientStop Color="#64B5F6" Offset="0" />
+              <GradientStop Color="#2196F3" Offset="1" />
+            </LinearGradientBrush>
+          </Border.Background>
+          <StackPanel>
+            <TextBlock Text="平均生产力 (1-10)" Foreground="White" Opacity="0.9" FontSize="14" />
+            <TextBlock Text="{Binding AvgProductivityText}" Foreground="White" FontSize="32" FontWeight="Bold" Margin="0,8,0,0" />
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="2" CornerRadius="12" Padding="20" MinHeight="108" BoxShadow="0 3 10 0 #4DB39DDB">
+          <Border.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+              <GradientStop Color="#B39DDB" Offset="0" />
+              <GradientStop Color="#673AB7" Offset="1" />
+            </LinearGradientBrush>
+          </Border.Background>
+          <StackPanel>
+            <TextBlock Text="最活跃项目" Foreground="White" Opacity="0.9" FontSize="14" />
+            <TextBlock Text="{Binding TopProjectText}" Foreground="White" FontSize="24" FontWeight="Bold" Margin="0,8,0,0" TextTrimming="CharacterEllipsis" MaxLines="1" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Charts / Stats Panels -->
+      <Grid Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="20">
+        <Border Grid.Column="0" Background="White" CornerRadius="12" Padding="20" BorderBrush="#E0E0E0" BorderThickness="1" BoxShadow="0 0 15 0 #80E0E0E0">
+          <Grid RowDefinitions="Auto,*">
+            <TextBlock Text="活动趋势" FontWeight="Bold" FontSize="16" Foreground="#34495E" Margin="0,0,0,15" />
+            <lvc:CartesianChart Grid.Row="1" x:Name="TrendChart" Height="260" />
+          </Grid>
+        </Border>
+
+        <Border Grid.Column="1" Background="White" CornerRadius="12" Padding="20" BorderBrush="#E0E0E0" BorderThickness="1" BoxShadow="0 0 15 0 #80E0E0E0">
+          <TabControl Classes="StatsTabs" BorderThickness="0" Background="Transparent">
+
+            <TabItem Header="项目分布">
+              <ScrollViewer Margin="0,10,0,0">
+                <ItemsControl ItemsSource="{Binding ProjectStats}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid RowDefinitions="Auto,Auto" Margin="0,0,0,15">
+                        <DockPanel Grid.Row="0" Margin="0,0,0,5">
+                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#34495E" />
+                          <TextBlock DockPanel.Dock="Right" Text="{Binding Hours, StringFormat={}{0:F1}h}" Foreground="#7F8C8D" />
+                        </DockPanel>
+                        <Grid Grid.Row="1" Height="8">
+                          <Border Background="#ECF0F1" CornerRadius="4" />
+                          <Border Background="{Binding Color, Converter={StaticResource HexToBrush}}" CornerRadius="4" HorizontalAlignment="Left" Width="{Binding BarWidth}" />
+                        </Grid>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="应用使用">
+              <ScrollViewer Margin="0,10,0,0">
+                <ItemsControl ItemsSource="{Binding AppStats}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid RowDefinitions="Auto,Auto" Margin="0,0,0,15">
+                        <DockPanel Grid.Row="0" Margin="0,0,0,5">
+                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#34495E" />
+                          <TextBlock DockPanel.Dock="Right" Text="{Binding Hours, StringFormat={}{0:F1}h}" Foreground="#7F8C8D" />
+                        </DockPanel>
+                        <Grid Grid.Row="1" Height="8">
+                          <Border Background="#ECF0F1" CornerRadius="4" />
+                          <Border Background="{Binding Color, Converter={StaticResource HexToBrush}}" CornerRadius="4" HorizontalAlignment="Left" Width="{Binding BarWidth}" />
+                        </Grid>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="分类统计">
+              <ScrollViewer Margin="0,10,0,0">
+                <ItemsControl ItemsSource="{Binding CategoryStats}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid RowDefinitions="Auto,Auto" Margin="0,0,0,15">
+                        <DockPanel Grid.Row="0" Margin="0,0,0,5">
+                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#34495E" />
+                          <TextBlock DockPanel.Dock="Right" Text="{Binding Hours, StringFormat={}{0:F1}h}" Foreground="#7F8C8D" />
+                        </DockPanel>
+                        <Grid Grid.Row="1" Height="8">
+                          <Border Background="#ECF0F1" CornerRadius="4" />
+                          <Border Background="{Binding Color, Converter={StaticResource HexToBrush}}" CornerRadius="4" HorizontalAlignment="Left" Width="{Binding BarWidth}" />
+                        </Grid>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </TabItem>
+
+          </TabControl>
+        </Border>
+      </Grid>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

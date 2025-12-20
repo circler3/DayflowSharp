@@ -1,0 +1,70 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DayflowSharp.Avalonia.ViewModels"
+        xmlns:shared="using:DayflowSharp.ViewModels"
+        xmlns:views="using:DayflowSharp.Avalonia.Views"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        x:Class="DayflowSharp.Avalonia.Views.MainWindow"
+        x:DataType="vm:ShellViewModel"
+    Icon="/Assets/App.ico"
+    Title="DayflowSharp">
+
+  <Window.DataTemplates>
+    <DataTemplate DataType="shared:DashboardPageViewModel">
+      <views:DashboardView />
+    </DataTemplate>
+    <DataTemplate DataType="shared:TimelineViewModel">
+      <views:TimelineView />
+    </DataTemplate>
+    <DataTemplate DataType="shared:JournalViewModel">
+      <views:JournalView />
+    </DataTemplate>
+    <DataTemplate DataType="shared:SettingsViewModel">
+      <views:SettingsView />
+    </DataTemplate>
+  </Window.DataTemplates>
+
+  <Window.Styles>
+    <!-- WPF-like top navigation tabs (scoped to this TabControl via class) -->
+    <Style Selector="TabControl.MainTabs TabItem">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0,0,0,3" />
+      <Setter Property="Padding" Value="10,8" />
+      <Setter Property="Margin" Value="0,0,15,0" />
+      <Setter Property="Foreground" Value="#95A5A6" />
+      <Setter Property="FontWeight" Value="Normal" />
+    </Style>
+
+    <Style Selector="TabControl.MainTabs TabItem:selected">
+      <Setter Property="BorderBrush" Value="#2196F3" />
+      <Setter Property="Foreground" Value="#2C3E50" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+
+    <Style Selector="TabControl.MainTabs TabItem:pointerover">
+      <Setter Property="Foreground" Value="#3498DB" />
+    </Style>
+  </Window.Styles>
+
+  <TabControl Margin="12" Classes="MainTabs" BorderThickness="0" Background="Transparent">
+    <TabItem Header="仪表盘">
+      <ContentControl Content="{Binding Dashboard}" />
+    </TabItem>
+    <TabItem Header="时间线">
+      <ContentControl Content="{Binding Timeline}" />
+    </TabItem>
+    <TabItem Header="每日总结">
+      <ContentControl Content="{Binding Journal}" />
+    </TabItem>
+    <TabItem Header="设置">
+      <ContentControl Content="{Binding Settings}" />
+    </TabItem>
+    <TabItem Header="日志">
+      <views:LogsView />
+    </TabItem>
+  </TabControl>
+
+</Window>

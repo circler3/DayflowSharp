@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
-using System.Windows;
-using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DayflowSharp.Services;
-using LiveCharts;
-using LiveCharts.Wpf;
+using DayflowSharp.Services.Dashboard;
+using LiveChartsCore;
+using LiveChartsCore.SkiaSharpView;
+using LiveChartsCore.SkiaSharpView.Painting;
+using SkiaSharp;
 
 namespace DayflowSharp.ViewModels
 {
@@ -43,6 +44,7 @@ namespace DayflowSharp.ViewModels
     public partial class DashboardViewModel : ObservableObject
     {
         private readonly StorageService _storage;
+        private readonly DashboardStatsCalculator _calculator = new();
 
         public DashboardViewModel(StorageService storage)
         {
@@ -50,9 +52,10 @@ namespace DayflowSharp.ViewModels
             CategoryStats = new ObservableCollection<CategoryStat>();
             ProjectStats = new ObservableCollection<CategoryStat>();
             AppStats = new ObservableCollection<CategoryStat>();
-            
-            TrendSeries = new SeriesCollection();
-            YFormatter = value => value.ToString("F1");
+
+            TrendSeries = Array.Empty<ISeries>();
+            TrendXAxes = Array.Empty<Axis>();
+            TrendYAxes = Array.Empty<Axis>();
             
             Refresh();
         }
@@ -84,9 +87,14 @@ namespace DayflowSharp.ViewModels
         [ObservableProperty]
         private string _timeRangeText = "";
 
-        public SeriesCollection TrendSeries { get; set; }
-        public string[] TrendLabels { get; set; } = Array.Empty<string>();
-        public Func<double, string> YFormatter { get; set; }
+        [ObservableProperty]
+        private ISeries[] trendSeries;
+
+        [ObservableProperty]
+        private Axis[] trendXAxes;
+
+        [ObservableProperty]
+        private Axis[] trendYAxes;
 
         [ObservableProperty]
         private double _trendMaxY = 10;
@@ -129,197 +137,99 @@ namespace DayflowSharp.ViewModels
                 TimeRangeText = $"{start:yyyy/MM/dd} - {end.AddDays(-1):yyyy/MM/dd}";
             }
             
-            // 1. Stats for Range
             var activities = _storage.GetActivities(start, end).ToList();
-            double totalMinutes = activities.Sum(a => (a.End - a.Start).TotalMinutes);
-            
-            TotalDurationText = FormatDuration(totalMinutes);
-            
-            // Avg Productivity
-            double totalScore = 0;
-            double scoredDuration = 0;
-            foreach(var a in activities)
-            {
-                if (a.ProductivityScore > 0)
-                {
-                    var dur = (a.End - a.Start).TotalMinutes;
-                    totalScore += a.ProductivityScore * dur;
-                    scoredDuration += dur;
-                }
-            }
-            double avgScore = scoredDuration > 0 ? totalScore / scoredDuration : 0;
-            AvgProductivityText = avgScore > 0 ? $"{avgScore:F1}" : "-";
+            var hourlyTrend = SelectedTimeRange == DashboardTimeRange.Day;
+            var stats = _calculator.Calculate(activities, start, end, hourlyTrend);
 
-            // 2. Project Stats
-            var projectGroups = activities
-                .GroupBy(a => string.IsNullOrWhiteSpace(a.ProjectName) ? "未归类" : a.ProjectName)
-                .Select(g => new { Name = g.Key, Minutes = g.Sum(a => (a.End - a.Start).TotalMinutes) })
-                .OrderByDescending(x => x.Minutes)
-                .ToList();
-
-            TopProjectText = projectGroups.FirstOrDefault()?.Name ?? "无";
+            TotalDurationText = FormatDuration(stats.TotalMinutes);
+            AvgProductivityText = stats.HasAverageProductivityScore ? $"{stats.AverageProductivityScore:F1}" : "-";
+            TopProjectText = string.IsNullOrWhiteSpace(stats.TopProjectName) ? "无" : stats.TopProjectName;
 
             ProjectStats.Clear();
-            double maxProjMinutes = projectGroups.FirstOrDefault()?.Minutes ?? 1;
-            if (maxProjMinutes == 0) maxProjMinutes = 1;
-
-            foreach (var p in projectGroups.Take(5))
+            foreach (var p in stats.ProjectStats)
             {
                 ProjectStats.Add(new CategoryStat
                 {
                     Name = p.Name,
-                    Hours = p.Minutes / 60.0,
-                    Percentage = totalMinutes > 0 ? (p.Minutes / totalMinutes) : 0,
-                    BarWidth = (p.Minutes / maxProjMinutes) * 200,
-                    Color = "#3498DB"
+                    Hours = p.Hours,
+                    Percentage = p.Percentage,
+                    BarWidth = p.BarWidth,
+                    Color = p.Color
                 });
             }
 
-            // 3. App Stats
-            var appUsage = new Dictionary<string, double>();
-            foreach(var a in activities)
-            {
-                var dur = (a.End - a.Start).TotalMinutes;
-                if (!string.IsNullOrEmpty(a.AppNames))
-                {
-                    try
-                    {
-                        // Try parse as JSON array
-                        string[]? apps = null;
-                        if (a.AppNames.Trim().StartsWith("["))
-                        {
-                            apps = System.Text.Json.JsonSerializer.Deserialize<string[]>(a.AppNames);
-                        }
-                        else
-                        {
-                            apps = a.AppNames.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-                        }
-
-                        if (apps != null && apps.Any())
-                        {
-                            double splitDur = dur / apps.Length;
-                            foreach(var app in apps)
-                            {
-                                var cleanName = app.Trim();
-                                if (!appUsage.ContainsKey(cleanName)) appUsage[cleanName] = 0;
-                                appUsage[cleanName] += splitDur;
-                            }
-                        }
-                    }
-                    catch {}
-                }
-            }
-
-            var appGroups = appUsage.Select(x => new { Name = x.Key, Minutes = x.Value })
-                .OrderByDescending(x => x.Minutes)
-                .ToList();
-
             AppStats.Clear();
-            double maxAppMinutes = appGroups.FirstOrDefault()?.Minutes ?? 1;
-            if (maxAppMinutes == 0) maxAppMinutes = 1;
-
-            foreach (var c in appGroups.Take(5))
+            foreach (var a in stats.AppStats)
             {
                 AppStats.Add(new CategoryStat
                 {
-                    Name = c.Name,
-                    Hours = c.Minutes / 60.0,
-                    Percentage = totalMinutes > 0 ? (c.Minutes / totalMinutes) : 0,
-                    BarWidth = (c.Minutes / maxAppMinutes) * 200,
-                    Color = "#9B59B6"
+                    Name = a.Name,
+                    Hours = a.Hours,
+                    Percentage = a.Percentage,
+                    BarWidth = a.BarWidth,
+                    Color = a.Color
                 });
             }
 
-            // 4. Category Stats
             CategoryStats.Clear();
-            var catGroups = activities
-                .GroupBy(a => !string.IsNullOrEmpty(a.CategoryName) ? a.CategoryName : "未分类")
-                .Select(g => new 
-                { 
-                    Name = g.Key, 
-                    Minutes = g.Sum(a => (a.End - a.Start).TotalMinutes),
-                    Color = g.FirstOrDefault()?.CategoryColor 
-                })
-                .OrderByDescending(x => x.Minutes)
-                .ToList();
-
-            double maxCatMinutes = catGroups.FirstOrDefault()?.Minutes ?? 1;
-            if (maxCatMinutes == 0) maxCatMinutes = 1;
-
-            foreach (var g in catGroups)
+            foreach (var c in stats.CategoryStats)
             {
-                var hours = g.Minutes / 60.0;
-                var color = !string.IsNullOrEmpty(g.Color) ? g.Color : "#95A5A6";
                 CategoryStats.Add(new CategoryStat
                 {
-                    Name = g.Name,
-                    Hours = hours,
-                    Color = color,
-                    Percentage = totalMinutes > 0 ? (g.Minutes / totalMinutes) : 0,
-                    BarWidth = (g.Minutes / maxCatMinutes) * 200
+                    Name = c.Name,
+                    Hours = c.Hours,
+                    Percentage = c.Percentage,
+                    BarWidth = c.BarWidth,
+                    Color = c.Color
                 });
             }
 
-            // 5. Trend Chart
-            var trendValues = new ChartValues<double>();
-            var labels = new List<string>();
-            double maxVal = 0;
+            var values = stats.Trend.Values;
+            var labels = stats.Trend.Labels;
 
-            if (SelectedTimeRange == DashboardTimeRange.Day)
+            var stroke = new SolidColorPaint(new SKColor(33, 150, 243)) { StrokeThickness = 3 };
+            var fill = new SolidColorPaint(new SKColor(33, 150, 243, 50));
+
+            TrendSeries = new ISeries[]
             {
-                // Hourly trend
-                for (int i = 0; i < 24; i++)
+                new LineSeries<double>
                 {
-                    var hourStart = start.AddHours(i);
-                    var hourEnd = hourStart.AddHours(1);
-                    
-                    double hourMinutes = activities
-                        .Where(a => a.Start < hourEnd && a.End > hourStart)
-                        .Sum(a => {
-                            var s = a.Start > hourStart ? a.Start : hourStart;
-                            var e = a.End < hourEnd ? a.End : hourEnd;
-                            return (e - s).TotalMinutes;
-                        });
-                    
-                    double val = hourMinutes; // Minutes
-                    if (val > maxVal) maxVal = val;
-                    trendValues.Add(val);
-                    labels.Add($"{i}");
+                    Values = values.ToArray(),
+                    GeometrySize = 6,
+                    LineSmoothness = 0.5,
+                    Stroke = stroke,
+                    Fill = fill,
+                    GeometryStroke = stroke,
+                    GeometryFill = new SolidColorPaint(new SKColor(255, 255, 255))
                 }
-            }
-            else
+            };
+
+            TrendXAxes = new Axis[]
             {
-                // Daily trend
-                int days = (end - start).Days;
-                for (int i = 0; i < days; i++)
+                new Axis
                 {
-                    var date = start.AddDays(i);
-                    var dayEnd = date.AddDays(1);
-                    double dayMinutes = activities
-                        .Where(a => a.Start >= date && a.Start < dayEnd)
-                        .Sum(a => (a.End - a.Start).TotalMinutes);
-                    
-                    double val = dayMinutes / 60.0; // Hours
-                    if (val > maxVal) maxVal = val;
-                    trendValues.Add(val);
-                    labels.Add(date.ToString("MM/dd"));
+                    Labels = labels.ToArray(),
+                    SeparatorsPaint = new SolidColorPaint(SKColors.Transparent),
+                    LabelsPaint = new SolidColorPaint(SKColors.Gray),
+                    TextSize = 11
                 }
-            }
+            };
 
-            TrendSeries.Clear();
-            TrendSeries.Add(new LineSeries
+            Func<double, string> labeler = stats.Trend.Unit == DashboardTrendUnit.Minutes
+                ? v => v.ToString("F0")
+                : v => v.ToString("F1");
+
+            TrendYAxes = new Axis[]
             {
-                Title = SelectedTimeRange == DashboardTimeRange.Day ? "分钟" : "小时",
-                Values = trendValues,
-                PointGeometry = DefaultGeometries.Circle,
-                PointGeometrySize = 6,
-                LineSmoothness = 0.5, // Curved lines
-                Stroke = new SolidColorBrush(System.Windows.Media.Color.FromRgb(33, 150, 243)), // #2196F3
-                Fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(50, 33, 150, 243)) // Transparent Blue
-            });
-
-            TrendLabels = labels.ToArray();
-            OnPropertyChanged(nameof(TrendLabels)); // Notify UI to update labels
+                new Axis
+                {
+                    MinLimit = 0,
+                    Labeler = labeler,
+                    SeparatorsPaint = new SolidColorPaint(new SKColor(240, 240, 240)),
+                    LabelsPaint = new SolidColorPaint(SKColors.Gray),
+                    TextSize = 11
+                }
+            };
         }
 
         private string FormatDuration(double minutes)

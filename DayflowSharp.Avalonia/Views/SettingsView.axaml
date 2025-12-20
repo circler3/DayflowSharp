@@ -1,0 +1,180 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DayflowSharp.ViewModels"
+             x:Class="DayflowSharp.Avalonia.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+
+  <UserControl.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,8,0" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="Padding" Value="4" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="Padding" Value="4" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="CheckBox">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <Grid Margin="20" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+      <TextBlock Grid.Row="0" Text="设置" FontSize="28" FontWeight="Bold" Margin="0,0,0,20" />
+
+      <!-- 录制设置 -->
+      <Border Grid.Row="1" Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,16">
+        <StackPanel Grid.IsSharedSizeScope="True">
+          <TextBlock Text="录制设置" FontSize="16" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,4" />
+          <Grid Margin="0,0,0,8" RowDefinitions="Auto">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="FPS:" />
+            <TextBox Grid.Column="1" Text="{Binding Fps}" Margin="0,0,16,0" />
+
+            <TextBlock Grid.Column="2" Text="切片时长(秒):" />
+            <TextBox Grid.Column="3" Text="{Binding ChunkDurationSeconds}" Margin="0,0,16,0" />
+
+            <TextBlock Grid.Column="4" Text="保留天数:" />
+            <TextBox Grid.Column="5" Text="{Binding RetentionDays}" />
+          </Grid>
+
+          <Grid Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="视频质量:" />
+            <ComboBox Grid.Column="1" Width="150" SelectedItem="{Binding VideoQuality}">
+              <x:String>low</x:String>
+              <x:String>medium</x:String>
+              <x:String>high</x:String>
+            </ComboBox>
+          </Grid>
+
+          <StackPanel Orientation="Horizontal" Spacing="16">
+            <CheckBox Content="闲置时不记录" IsChecked="{Binding IgnoreIdle}" />
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <TextBlock Text="闲置阈值(秒):" Margin="0,0,8,0" />
+              <TextBox Width="80" Text="{Binding IdleThresholdSeconds}" />
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- 分析设置 -->
+      <Border Grid.Row="2" Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,16">
+        <StackPanel Grid.IsSharedSizeScope="True">
+          <TextBlock Text="分析设置" FontSize="16" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,4" />
+          <Grid Margin="0,0,0,8" RowDefinitions="Auto,Auto,Auto,Auto">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="AI 提供商:" Margin="0,0,0,8" />
+            <ComboBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,8" SelectedItem="{Binding AnalysisProvider}">
+              <x:String>gemini</x:String>
+              <x:String>openai</x:String>
+              <x:String>ollama</x:String>
+            </ComboBox>
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="视频模型:" Margin="0,0,0,8" />
+            <TextBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" Text="{Binding ModelName}" />
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="总结模型:" Margin="0,0,0,8" />
+            <TextBox Grid.Row="2" Grid.Column="1" Margin="0,0,0,8" Text="{Binding DailySummaryModelName}" />
+
+            <Grid Grid.Row="3" Grid.ColumnSpan="2">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="分析间隔(分):" />
+              <TextBox Grid.Column="1" Width="80" Text="{Binding AnalysisIntervalMinutes}" />
+
+              <TextBlock Grid.Column="3" Text="上下文(分):" />
+              <TextBox Grid.Column="4" Width="80" Text="{Binding ContextWindowMinutes}" />
+
+              <TextBlock Grid.Column="6" Text="LLM超时(秒):" />
+              <TextBox Grid.Column="7" Width="80" Text="{Binding LlmTimeoutSeconds}" />
+            </Grid>
+          </Grid>
+
+          <WrapPanel Margin="0,8,0,0" VerticalAlignment="Center">
+            <CheckBox Content="自动分类" IsChecked="{Binding AutoCategorize}" Margin="0,0,20,0" />
+            <CheckBox Content="自动每日总结" IsChecked="{Binding AutoDailySummary}" Margin="0,0,20,0" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="总结时间(HH:MM):" />
+              <TextBox Width="80" Text="{Binding DailySummaryTime}" />
+            </StackPanel>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- 界面设置 -->
+      <Border Grid.Row="3" Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,16">
+        <StackPanel Grid.IsSharedSizeScope="True">
+          <TextBlock Text="界面设置" FontSize="16" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,4" />
+          <Grid Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="20" />
+              <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="主题:" />
+            <ComboBox Grid.Column="1" Width="120" SelectedItem="{Binding Theme}">
+              <x:String>light</x:String>
+              <x:String>dark</x:String>
+            </ComboBox>
+
+            <TextBlock Grid.Column="3" Text="语言:" />
+            <ComboBox Grid.Column="4" Width="120" SelectedItem="{Binding Language}">
+              <x:String>zh</x:String>
+              <x:String>en</x:String>
+            </ComboBox>
+          </Grid>
+
+          <StackPanel Orientation="Horizontal" Spacing="20">
+            <CheckBox Content="显示通知" IsChecked="{Binding ShowNotifications}" />
+            <CheckBox Content="最小化到托盘" IsChecked="{Binding MinimizeToTray}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- 数据管理 -->
+      <Border Grid.Row="4" Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,16">
+        <StackPanel>
+          <TextBlock Text="数据管理" FontSize="16" FontWeight="Bold" Foreground="#2C3E50" Margin="0,0,0,4" />
+          <CheckBox Content="每日自动备份数据库" IsChecked="{Binding AutoBackup}" Margin="0,0,0,12" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <Button Content="立即备份" Command="{Binding BackupNowCommand}" Padding="12,6" />
+            <Button Content="导入数据库" Command="{Binding ImportDatabaseCommand}" Padding="12,6" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Button Grid.Row="5" Content="保存设置" Command="{Binding SaveCommand}" HorizontalAlignment="Right" Padding="24,10" FontSize="16" Margin="0,10,0,0" />
+    </Grid>
+  </ScrollViewer>
+</UserControl>

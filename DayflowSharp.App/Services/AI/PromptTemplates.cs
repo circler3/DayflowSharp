@@ -74,17 +74,10 @@ namespace DayflowSharp.Services.AI
 
         public static string GetAnalysisPrompt(bool isVideo = true)
         {
-            if (isVideo)
-            {
-                return GetVideoAnalysisPrompt();
-            }
-            else
-            {
-                return GetFramesAnalysisPrompt();
-            }
+            return isVideo ? GetVideoAnalysisPrompt() : GetFramesAnalysisPrompt();
         }
 
-        public static string GetSingleActivityPrompt(string start, string end, string durationSecondsOrMinutes, string context = null)
+        public static string GetSingleActivityPrompt(string start, string end, string durationSecondsOrMinutes, string? context = null)
         {
             var ctx = string.IsNullOrWhiteSpace(context) ? string.Empty : "\n上下文: " + context;
             return $"请为这段屏幕记录片段生成一个分析结果。片段信息如下：\n开始: {start}\n结束: {end}\n时长: {durationSecondsOrMinutes}{ctx}\n\n请返回一个 JSON 对象，包含 title, summary, category 字段。";
@@ -121,7 +114,7 @@ namespace DayflowSharp.Services.AI
                 { "development", "工作" },
                 { "meeting", "工作" },
                 { "会议", "工作" },
-                
+
                 { "学习", "学习" },
                 { "learning", "学习" },
                 { "study", "学习" },
@@ -146,16 +139,14 @@ namespace DayflowSharp.Services.AI
                 { "productivity", "效率" },
                 { "planning", "效率" },
                 { "计划", "效率" },
-                
+
                 { "其他", "其他" },
                 { "other", "其他" }
             };
 
             var key = categoryStr.Trim();
-            // Try exact match first
             if (map.TryGetValue(key, out var normalized)) return normalized;
-            
-            // Try partial match
+
             foreach (var kvp in map)
             {
                 if (key.Contains(kvp.Key, StringComparison.OrdinalIgnoreCase)) return kvp.Value;

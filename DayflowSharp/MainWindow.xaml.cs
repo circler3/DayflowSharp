@@ -10,18 +10,16 @@ namespace DayflowSharp
 {
     public partial class MainWindow : Window
     {
-        private NotifyIcon _trayIcon;
+        private NotifyIcon? _trayIcon;
         private Config _config;
         private Services.ScreenRecorder? _recorder;
-        private Services.StorageService? _storage;
+        private Services.StorageService _storage;
         private ObservableCollection<string> _logCollection = new ObservableCollection<string>();
 
         private STimer? _cleanupTimer;
 
-        // Analysis scheduler
-        private STimer? _analysisTimer;
-        private DateTime? _lastAnalysisRun;
-        private bool _analysisRunning;
+        private ScheduledAnalysisService? _scheduledAnalysis;
+        private DailySummarySchedulerService? _dailySummaryScheduler;
 
         public MainWindow()
         {
@@ -31,7 +29,8 @@ namespace DayflowSharp
             _storage = new Services.StorageService(Config.ConfigDir);
             
             // Cleanup duplicates on startup
-            Task.Run(() => _storage.CleanupDuplicates());
+            var storage = _storage;
+            Task.Run(() => storage.CleanupDuplicates());
 
             this.Loaded += (s, e) => { 
                 InitializeLogs(); 
@@ -44,7 +43,18 @@ namespace DayflowSharp
             Logger.LogAppended += OnLogAppended;
 
             // Setup scheduled analysis
-            SetupAnalysisTimer();
+            _scheduledAnalysis = new ScheduledAnalysisService(_storage, Config.Load);
+            _scheduledAnalysis.Start();
+
+            // Setup auto daily summary
+            _dailySummaryScheduler = new DailySummarySchedulerService(_storage, Config.Load);
+            _dailySummaryScheduler.Start();
+
+            this.Closed += (_, _) =>
+            {
+                try { _scheduledAnalysis?.Dispose(); } catch { }
+                try { _dailySummaryScheduler?.Dispose(); } catch { }
+            };
         }
 
         private void CheckAndPerformBackup()
@@ -86,261 +96,20 @@ namespace DayflowSharp
             }
         }
 
-        private void SetupAnalysisTimer()
-        {
-            // Run check every 30 seconds
-            _analysisTimer = new STimer(30_000);
-            _analysisTimer.AutoReset = true;
-            _analysisTimer.Elapsed += async (s, e) =>
-            {
-                try
-                {
-                    if (_analysisRunning) return;
 
-                    // reload config in case changed
-                    try { _config = Config.Load(); } catch { }
-                    if (_config?.Analysis == null) return;
-
-                    var interval = _config.Analysis.AnalysisIntervalMinutes;
-                    if (interval <= 0) return;
-
-                    var now = DateTime.Now;
-                    if (_lastAnalysisRun != null && (now - _lastAnalysisRun.Value).TotalMinutes < interval) return;
-
-                    // Trigger analysis
-                    _analysisRunning = true;
-                    Logger.Info($"Scheduled analysis triggered at {now:yyyy-MM-dd HH:mm:ss}");
-                    await Task.Run(async () => await GenerateAndSaveAnalysisAsync());
-                    _lastAnalysisRun = DateTime.Now;
-                    _analysisRunning = false;
-                }
-                catch (Exception ex)
-                {
-                    Logger.Error("Analysis timer error: " + ex.Message);
-                    _analysisRunning = false;
-                }
-            };
-            _analysisTimer.Start();
-        }
-
-        private async Task GenerateAndSaveAnalysisAsync()
-        {
-            try
-            {
-                if (_storage == null)
-                {
-                    Logger.Error("Storage service not initialized for analysis.");
-                    return;
-                }
-
-                // Analyze today's unanalyzed chunks
-                var date = DateTime.Today;
-                var unanalyzedChunks = _storage.GetUnanalyzedChunks(date);
-                Logger.Info($"[Scheduled Analysis] Found {unanalyzedChunks.Count} unanalyzed chunks for {date:yyyy-MM-dd}");
-
-                if (!unanalyzedChunks.Any()) return;
-
-                var cfg = Config.Load();
-                var providerName = cfg.Analysis.Provider;
-                var provider = Services.AI.ProviderFactory.Create(providerName);
-                var model = cfg.Analysis.ModelName;
-                var timeout = cfg.Analysis.LlmTimeoutSeconds;
-
-                // Group chunks into sessions (e.g. max 15 minutes or break > 1 min)
-                var sessions = new List<List<DayflowSharp.Models.RecordingChunkEntity>>();
-                var currentSession = new List<DayflowSharp.Models.RecordingChunkEntity>();
-                
-                foreach (var chunk in unanalyzedChunks)
-                {
-                    if (currentSession.Count == 0)
-                    {
-                        currentSession.Add(chunk);
-                    }
-                    else
-                    {
-                        var last = currentSession.Last();
-                        // If gap > 1 minute or session duration > 15 minutes, start new session
-                        var gap = (chunk.StartTime - last.EndTime).TotalMinutes;
-                        var sessionDuration = (last.EndTime - currentSession.First().StartTime).TotalMinutes;
-
-                        if (gap > 1.0 || sessionDuration >= 15.0)
-                        {
-                            sessions.Add(currentSession);
-                            currentSession = new List<DayflowSharp.Models.RecordingChunkEntity>();
-                        }
-                        currentSession.Add(chunk);
-                    }
-                }
-                if (currentSession.Count > 0) sessions.Add(currentSession);
-
-                Logger.Info($"[Scheduled Analysis] Grouped into {sessions.Count} sessions for analysis.");
-
-                foreach (var session in sessions)
-                {
-                    try
-                    {
-                        var firstChunk = session.First();
-                        var lastChunk = session.Last();
-                        var startTime = firstChunk.StartTime;
-                        var endTime = lastChunk.EndTime;
-                        var duration = (endTime - startTime).TotalMinutes;
-
-                        // Select 3 representative chunks for frame extraction
-                        var selectedChunks = new List<DayflowSharp.Models.RecordingChunkEntity>();
-                        if (session.Count <= 3)
-                        {
-                            selectedChunks.AddRange(session);
-                        }
-                        else
-                        {
-                            selectedChunks.Add(session.First());
-                            selectedChunks.Add(session[session.Count / 2]);
-                            selectedChunks.Add(session.Last());
-                        }
-
-                        // Extract 1 frame from each selected chunk
-                        var imagesBase64 = new List<string>();
-                        foreach (var chunk in selectedChunks)
-                        {
-                            var frames = Services.VideoFrameExtractor.ExtractFramesBase64(chunk.FilePath, 1);
-                            if (frames.Any()) imagesBase64.Add(frames.First());
-                        }
-
-                        // Build prompt
-                        var basePrompt = Services.AI.PromptTemplates.GetActivityAnalysisPrompt();
-                        var sb = new System.Text.StringBuilder();
-                        sb.AppendLine(basePrompt);
-                        sb.AppendLine($"开始: {startTime:yyyy-MM-dd HH:mm:ss}");
-                        sb.AppendLine($"结束: {endTime:yyyy-MM-dd HH:mm:ss}");
-                        sb.AppendLine($"时长: {duration:N1} 分钟");
-                        sb.AppendLine($"上下文: {firstChunk.FilePath} (等 {session.Count} 个片段)");
-
-                        var prompt = sb.ToString();
-                        Logger.Info($"[Scheduled Analysis] Analyzing session {startTime:HH:mm}-{endTime:HH:mm} ({session.Count} chunks, {imagesBase64.Count} frames)");
-
-                        var result = await provider.GenerateTextAsync(prompt, model, timeout, imagesBase64);
-                        if (string.IsNullOrWhiteSpace(result))
-                        {
-                            Logger.Warn($"[Scheduled Analysis] Empty result for session {startTime}");
-                            continue;
-                        }
-
-                        // Try to parse JSON output from model
-                        try
-                        {
-                            var json = result.Trim();
-                            // Handle markdown code blocks
-                            if (json.StartsWith("```"))
-                            {
-                                var lines = json.Split('\n');
-                                if (lines.Length > 1)
-                                {
-                                    // Remove first and last line if they are code fences
-                                    if (lines[0].Trim().StartsWith("```"))
-                                    {
-                                        json = string.Join("\n", lines.Skip(1));
-                                    }
-                                    // Re-check end after skip
-                                    var endTrimmed = json.TrimEnd();
-                                    if (endTrimmed.EndsWith("```"))
-                                    {
-                                        json = endTrimmed.Substring(0, endTrimmed.Length - 3);
-                                    }
-                                }
-                                // Also try simple substring if regex/split is too complex
-                                int start = json.IndexOf("{");
-                                int end = json.LastIndexOf("}");
-                                if (start >= 0 && end > start)
-                                {
-                                    json = json.Substring(start, end - start + 1);
-                                }
-                            }
-                            else if (!json.StartsWith("{") && json.Contains("{"))
-                            {
-                                // Try to find JSON object in text
-                                int start = json.IndexOf("{");
-                                int end = json.LastIndexOf("}");
-                                if (start >= 0 && end > start)
-                                {
-                                    json = json.Substring(start, end - start + 1);
-                                }
-                            }
-
-                            using var doc = System.Text.Json.JsonDocument.Parse(json);
-                            var root = doc.RootElement;
-                            string title = string.Empty;
-                            string summary = string.Empty;
-                            string categoryRaw = string.Empty;
-                            string? tags = null;
-                            int? productivityScore = null;
-                            string? projectName = null;
-                            string? appNames = null;
-
-                            if (root.ValueKind == System.Text.Json.JsonValueKind.Object)
-                            {
-                                if (root.TryGetProperty("title", out var t)) title = t.GetString() ?? string.Empty;
-                                if (root.TryGetProperty("summary", out var s)) summary = s.GetString() ?? string.Empty;
-                                if (root.TryGetProperty("category", out var c)) categoryRaw = c.GetString() ?? string.Empty;
-                                
-                                if (root.TryGetProperty("tags", out var tg) && tg.ValueKind == JsonValueKind.Array) 
-                                    tags = tg.GetRawText(); // Store as JSON string
-                                
-                                if (root.TryGetProperty("productivity_score", out var ps))
-                                {
-                                    if (ps.ValueKind == JsonValueKind.Number && ps.TryGetInt32(out int score)) productivityScore = score;
-                                }
-
-                                if (root.TryGetProperty("project_name", out var pn)) projectName = pn.GetString();
-                                
-                                if (root.TryGetProperty("app_names", out var an) && an.ValueKind == JsonValueKind.Array)
-                                    appNames = an.GetRawText();
-                            }
-
-                            // Fallback for empty title
-                            if (string.IsNullOrWhiteSpace(title))
-                            {
-                                title = "未命名活动";
-                            }
-
-                            var category = Services.AI.PromptTemplates.ParseCategory(categoryRaw);
-
-                            // Save structured analysis - use first chunk path as reference, but store time range
-                            _storage.SaveActivityAnalysis(firstChunk.FilePath, title, summary, category, startTime, endTime, tags, productivityScore, projectName, appNames);
-                            Logger.Info($"[Scheduled Analysis] Saved analysis for session {startTime:HH:mm}");
-                        }
-                        catch (Exception parseEx)
-                        {
-                            // If parsing fails, fallback to saving raw text as summary
-                            Logger.Error($"[Scheduled Analysis] Failed to parse JSON: {parseEx.Message}");
-                            _storage.SaveActivityAnalysis(firstChunk.FilePath, "分析结果(非JSON)", result.Trim(), "其他", startTime, endTime);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.Error($"[Scheduled Analysis] Failed to analyze session: {ex.Message}");
-                        try 
-                        {
-                            // Mark as failed to avoid infinite retry loop? 
-                            // For now, we just log. Next time it will be picked up again as unanalyzed.
-                            // To prevent loop, maybe we should save a "Failed" activity?
-                            // _storage.SaveActivityAnalysis(session.First().FilePath, "分析失败", ex.Message, "其他", session.First().StartTime, session.Last().EndTime);
-                        }
-                        catch {}
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"[Scheduled Analysis] Error: {ex.Message}");
-            }
-        }
 
         private void InitializeEmbeddedViews()
         {
             // Wire up SettingsViewModel save event (MVVM)
             if (SettingsViewControl != null && SettingsViewControl.DataContext is ViewModels.SettingsViewModel svm)
             {
-                svm.ConfigSaved += (s, e) => { _config = Config.Load(); RestartRecorderIfNeeded(); UpdateDashboard(); };
+                svm.ConfigSaved += (s, e) =>
+                {
+                    _config = Config.Load();
+                    RestartRecorderIfNeeded();
+                    UpdateDashboard();
+                    _dailySummaryScheduler?.Reload();
+                };
             }
 
             // Refresh dashboard VM via command if present
@@ -483,51 +252,5 @@ namespace DayflowSharp
             _trayIcon.ContextMenuStrip = contextMenu;
         }
     
-    }
-
-    public record RecordingConfig(double Fps = 0.2, int ChunkDurationSeconds = 15, int RetentionDays = 3, string VideoQuality = "medium", bool IgnoreIdle = true, int IdleThresholdSeconds = 300);
-    public record AnalysisConfig(string Provider = "ollama", string ModelName = "qwen3-vl:8b", string DailySummaryModelName = "qwen3-vl:8b", int AnalysisIntervalMinutes = 15, int ContextWindowMinutes = 60, bool AutoCategorize = true, bool AutoDailySummary = true, string DailySummaryTime = "22:00", int LlmTimeoutSeconds = 120);
-    public record UIConfig(string Theme = "light", string Language = "en", bool ShowNotifications = true, bool MinimizeToTray = true);
-    public record DataConfig(bool AutoBackup = false, int BackupRetentionDays = 7, string BackupPath = "");
-
-    public class Config
-    {
-        public RecordingConfig Recording { get; set; } = new RecordingConfig();
-        public AnalysisConfig Analysis { get; set; } = new AnalysisConfig();
-        public UIConfig Ui { get; set; } = new UIConfig();
-        public DataConfig Data { get; set; } = new DataConfig();
-
-        // Base directory moved to executable's data folder
-        public static string ConfigDir => Path.Combine(AppContext.BaseDirectory, "data");
-        public static string ConfigPath => Path.Combine(ConfigDir, "config.json");
-
-        public static Config Load()
-        {
-            try
-            {
-                Directory.CreateDirectory(ConfigDir);
-                if (File.Exists(ConfigPath))
-                {
-                    var json = File.ReadAllText(ConfigPath);
-                    return JsonSerializer.Deserialize<Config>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new Config();
-                }
-                else
-                {
-                    var cfg = new Config();
-                    File.WriteAllText(ConfigPath, JsonSerializer.Serialize(cfg, new JsonSerializerOptions { WriteIndented = true }));
-                    return cfg;
-                }
-            }
-            catch
-            {
-                return new Config();
-            }
-        }
-
-        public void Save()
-        {
-            Directory.CreateDirectory(ConfigDir);
-            File.WriteAllText(ConfigPath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-        }
     }
 }

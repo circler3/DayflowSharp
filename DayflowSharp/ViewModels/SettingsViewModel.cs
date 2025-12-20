@@ -112,7 +112,7 @@ namespace DayflowSharp.ViewModels
         {
             var dlg = new Microsoft.Win32.SaveFileDialog
             {
-                FileName = $"dayflow_backup_{DateTime.Now:yyyyMMdd}.db",
+                FileName = $"DayflowSharp_backup_{DateTime.Now:yyyyMMdd}.db",
                 DefaultExt = ".db",
                 Filter = "Database files (.db)|*.db"
             };

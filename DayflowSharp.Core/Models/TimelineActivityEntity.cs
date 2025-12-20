@@ -1,0 +1,31 @@
+using System;
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace DayflowSharp.Models
+{
+    public class TimelineActivityEntity
+    {
+        [Key]
+        public long Id { get; set; }
+        public DateTime StartTime { get; set; }
+        public DateTime EndTime { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string? Summary { get; set; }
+        public int? CategoryId { get; set; }
+
+        [ForeignKey("CategoryId")]
+        public virtual TimelineCategoryEntity? Category { get; set; }
+
+        public string? TimelapsePath { get; set; }
+
+        // New structured data fields
+        public string? Tags { get; set; } // JSON array or comma-separated
+        public int? ProductivityScore { get; set; } // 1-10
+        public string? ProjectName { get; set; }
+        public string? AppNames { get; set; } // JSON array or comma-separated
+
+        public DateTime CreatedAt { get; set; }
+        public DateTime? UpdatedAt { get; set; }
+    }
+}

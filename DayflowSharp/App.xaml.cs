@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using CommunityToolkit.Mvvm.Messaging;
+using DayflowSharp.Services.UI;
 
 namespace DayflowSharp
 {
@@ -18,7 +19,7 @@ namespace DayflowSharp
 
             if (!createdNew)
             {
-                System.Windows.MessageBox.Show("Dayflow is already running.", "Dayflow", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+                System.Windows.MessageBox.Show("DayflowSharp is already running.", "DayflowSharp", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
                 Shutdown();
                 return;
             }
@@ -44,6 +45,11 @@ namespace DayflowSharp
             // Register PlaybackService that uses IMessenger
             services.AddSingleton<Services.PlaybackService>();
             services.AddSingleton<Services.IPlaybackService>(sp => sp.GetRequiredService<Services.PlaybackService>());
+
+            // Cross-UI abstractions (WPF implementations)
+            services.AddSingleton<IUserDialogService, Services.WpfUserDialogService>();
+            services.AddSingleton<IFileDialogService, Services.WpfFileDialogService>();
+            services.AddSingleton<IAppLifetimeService, Services.WpfAppLifetimeService>();
 
             // Register view models
             services.AddSingleton<ViewModels.SettingsViewModel>();

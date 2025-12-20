@@ -1,0 +1,21 @@
+<Window xmlns="https://github.com/avaloniaui"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:views="using:DayflowSharp.Avalonia.Views"
+  x:Class="DayflowSharp.Avalonia.Views.MessageBoxWindow"
+  x:DataType="views:MessageBoxWindowViewModel"
+        Width="420" Height="180"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+
+  <Grid RowDefinitions="Auto,*,Auto" Margin="16" RowSpacing="12">
+    <TextBlock Grid.Row="0" Text="{Binding TitleText}" FontSize="16"/>
+
+    <TextBlock Grid.Row="1" Text="{Binding Message}" TextWrapping="Wrap"/>
+
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="确定" IsVisible="{Binding IsOkVisible}" Command="{Binding OkCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" />
+      <Button Content="是" IsVisible="{Binding IsYesVisible}" Command="{Binding YesCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" />
+      <Button Content="否" IsVisible="{Binding IsNoVisible}" Command="{Binding NoCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" />
+    </StackPanel>
+  </Grid>
+</Window>

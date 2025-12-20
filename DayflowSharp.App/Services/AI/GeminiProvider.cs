@@ -18,7 +18,6 @@ namespace DayflowSharp.Services.AI
 
         public async Task<string> GenerateTextAsync(string prompt, string model, int timeoutSeconds, IEnumerable<string>? imagesBase64 = null)
         {
-            // Create new client per request to avoid concurrency issues with Timeout property
             using var client = new HttpClient();
             client.Timeout = System.TimeSpan.FromSeconds(timeoutSeconds);
 
