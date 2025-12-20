@@ -2,14 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
-using System.Windows;
-using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using DayflowSharp.Services;
-using LiveCharts;
-using LiveCharts.Wpf;
+using LiveChartsCore;
+using LiveChartsCore.SkiaSharpView;
+using LiveChartsCore.SkiaSharpView.Painting;
+using SkiaSharp;
 
 namespace DayflowSharp.ViewModels
 {
@@ -55,8 +55,25 @@ namespace DayflowSharp.ViewModels
             ProjectStats = new ObservableCollection<CategoryStat>();
             AppStats = new ObservableCollection<CategoryStat>();
             
-            TrendSeries = new SeriesCollection();
+            TrendSeries = new ObservableCollection<ISeries>();
             YFormatter = value => value.ToString("F1");
+
+            TrendXAxes = new[]
+            {
+                new Axis
+                {
+                    Labels = TrendLabels,
+                }
+            };
+
+            TrendYAxes = new[]
+            {
+                new Axis
+                {
+                    MinLimit = 0,
+                    Labeler = YFormatter,
+                }
+            };
 
             _messenger.Register<DashboardRefreshMessage>(this, (_, __) => Refresh());
             
@@ -90,9 +107,12 @@ namespace DayflowSharp.ViewModels
         [ObservableProperty]
         private string _timeRangeText = "";
 
-        public SeriesCollection TrendSeries { get; set; }
+        public ObservableCollection<ISeries> TrendSeries { get; }
         public string[] TrendLabels { get; set; } = Array.Empty<string>();
         public Func<double, string> YFormatter { get; set; }
+
+        public Axis[] TrendXAxes { get; private set; }
+        public Axis[] TrendYAxes { get; private set; }
 
         [ObservableProperty]
         private double _trendMaxY = 10;
@@ -267,7 +287,7 @@ namespace DayflowSharp.ViewModels
             }
 
             // 5. Trend Chart
-            var trendValues = new ChartValues<double>();
+            var trendValues = new ObservableCollection<double>();
             var labels = new List<string>();
             double maxVal = 0;
 
@@ -313,19 +333,43 @@ namespace DayflowSharp.ViewModels
             }
 
             TrendSeries.Clear();
-            TrendSeries.Add(new LineSeries
+            var strokePaint = new SolidColorPaint(new SKColor(33, 150, 243)) { StrokeThickness = 2 };
+            var fillPaint = new SolidColorPaint(new SKColor(33, 150, 243, 50));
+            var geometryPaint = new SolidColorPaint(new SKColor(33, 150, 243));
+
+            TrendSeries.Add(new LineSeries<double>
             {
-                Title = SelectedTimeRange == DashboardTimeRange.Day ? "分钟" : "小时",
+                Name = SelectedTimeRange == DashboardTimeRange.Day ? "分钟" : "小时",
                 Values = trendValues,
-                PointGeometry = DefaultGeometries.Circle,
-                PointGeometrySize = 6,
-                LineSmoothness = 0.5, // Curved lines
-                Stroke = new SolidColorBrush(System.Windows.Media.Color.FromRgb(33, 150, 243)), // #2196F3
-                Fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(50, 33, 150, 243)) // Transparent Blue
+                LineSmoothness = 0.5,
+                Stroke = strokePaint,
+                Fill = fillPaint,
+                GeometrySize = 6,
+                GeometryFill = geometryPaint,
+                GeometryStroke = geometryPaint,
             });
 
             TrendLabels = labels.ToArray();
             OnPropertyChanged(nameof(TrendLabels)); // Notify UI to update labels
+
+            TrendXAxes = new[]
+            {
+                new Axis
+                {
+                    Labels = TrendLabels,
+                }
+            };
+            OnPropertyChanged(nameof(TrendXAxes));
+
+            TrendYAxes = new[]
+            {
+                new Axis
+                {
+                    MinLimit = 0,
+                    Labeler = YFormatter,
+                }
+            };
+            OnPropertyChanged(nameof(TrendYAxes));
         }
 
         private string FormatDuration(double minutes)

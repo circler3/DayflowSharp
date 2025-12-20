@@ -16,14 +16,15 @@ namespace DayflowSharp
         public UIConfig Ui { get; set; } = new UIConfig();
         public DataConfig Data { get; set; } = new DataConfig();
 
-        // Base directory moved to executable's data folder
-        public static string ConfigDir => Path.Combine(AppContext.BaseDirectory, "data");
-        public static string ConfigPath => Path.Combine(ConfigDir, "config.json");
+        // Persist settings in a stable per-user location (not under bin/Debug/...)
+        public static string ConfigDir => AppPaths.DataDir;
+        public static string ConfigPath => AppPaths.ConfigPath;
 
         public static Config Load()
         {
             try
             {
+                AppPaths.MigrateIfNeeded();
                 Directory.CreateDirectory(ConfigDir);
                 if (File.Exists(ConfigPath))
                 {

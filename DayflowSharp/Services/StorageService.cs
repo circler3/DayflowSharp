@@ -23,7 +23,8 @@ namespace DayflowSharp.Services
         {
             if (string.IsNullOrWhiteSpace(baseDir))
             {
-                baseDir = Path.Combine(AppContext.BaseDirectory, "data");
+                AppPaths.MigrateIfNeeded();
+                baseDir = AppPaths.DataDir;
             }
 
             Directory.CreateDirectory(baseDir);

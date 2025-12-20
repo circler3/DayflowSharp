@@ -17,6 +17,9 @@ namespace DayflowSharp
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            // Ensure we read the same persistent DB/config regardless of build output folder.
+            AppPaths.MigrateIfNeeded();
+
             const string appName = "DayflowSharp_SingleInstance_Mutex";
             bool createdNew;
             _mutex = new System.Threading.Mutex(true, appName, out createdNew);
