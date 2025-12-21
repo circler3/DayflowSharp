@@ -5,6 +5,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Threading;
 using System.Runtime.InteropServices;
+using DayflowSharp.Services;
 
 namespace DayflowSharp.Services
 {
@@ -14,14 +15,31 @@ namespace DayflowSharp.Services
         private readonly double _fps;
         private readonly int _chunkDurationSeconds;
         private readonly Func<bool> _isIdle;
+        private readonly IMemoryMediaStore? _memory;
+        private readonly bool _storeFramesInMemory;
+        private readonly int _memImgRepresentativeFrameCount;
         public Action<DateTime>? OnIdleDeleted { get; set; }
         private Thread? _thread;
         private volatile bool _running;
 
-        public ScreenRecorder(string outputDir, double fps, int chunkDurationSeconds, Func<bool> isIdle)
+        public ScreenRecorder(
+            string outputDir,
+            double fps,
+            int chunkDurationSeconds,
+            Func<bool> isIdle,
+            IMemoryMediaStore? memory = null,
+            bool storeFramesInMemory = false,
+            int memImgRepresentativeFrameCount = 3)
         {
             _outputDir = outputDir;
-            Directory.CreateDirectory(_outputDir);
+            _memory = memory;
+            _storeFramesInMemory = storeFramesInMemory;
+            _memImgRepresentativeFrameCount = Math.Clamp(memImgRepresentativeFrameCount, 1, 3);
+
+            if (!_storeFramesInMemory)
+            {
+                Directory.CreateDirectory(_outputDir);
+            }
             _fps = fps;
             _chunkDurationSeconds = chunkDurationSeconds;
             _isIdle = isIdle;
@@ -48,6 +66,14 @@ namespace DayflowSharp.Services
             VideoWriter? writer = null;
             DateTime chunkStart = DateTime.UtcNow;
             string? currentFilename = null;
+
+            bool chunkStarted = false;
+
+            byte[]? firstFrameJpeg = null;
+            byte[]? middleFrameJpeg = null;
+            byte[]? lastFrameJpeg = null;
+            bool middleCaptured = false;
+
             var intervalMs = (int)Math.Round(1000.0 / _fps);
 
             try
@@ -57,13 +83,117 @@ namespace DayflowSharp.Services
                     var frameStart = DateTime.UtcNow;
 
                     using var bmp = CapturePrimaryScreen();
-                    if (bmp != null)
+                    if (bmp == null)
                     {
-                        try
+                        Thread.Sleep(Math.Max(250, intervalMs));
+                        continue;
+                    }
+
+                    try
+                    {
+                        if (_storeFramesInMemory)
+                        {
+                            // Start chunk at first successfully captured frame.
+                            if (!chunkStarted)
+                            {
+                                chunkStart = DateTime.UtcNow;
+                                chunkStarted = true;
+                            }
+
+                            var elapsedMem = (DateTime.UtcNow - chunkStart).TotalSeconds;
+                            try
+                            {
+                                using var ms = new MemoryStream();
+                                bmp.Save(ms, ImageFormat.Jpeg);
+                                var jpeg = ms.ToArray();
+
+                                if (_memImgRepresentativeFrameCount >= 2)
+                                {
+                                    firstFrameJpeg ??= jpeg;
+                                }
+
+                                // Always keep a fallback 'last' frame until we have the desired mid frame.
+                                // For 1-frame mode, this is only used when the chunk is flushed early.
+                                lastFrameJpeg = jpeg;
+
+                                if (_memImgRepresentativeFrameCount == 3)
+                                {
+                                    if (!middleCaptured && elapsedMem >= (_chunkDurationSeconds / 2.0))
+                                    {
+                                        middleFrameJpeg = jpeg;
+                                        middleCaptured = true;
+                                    }
+                                }
+                                else if (_memImgRepresentativeFrameCount == 1)
+                                {
+                                    if (!middleCaptured && elapsedMem >= (_chunkDurationSeconds / 2.0))
+                                    {
+                                        middleFrameJpeg = jpeg;
+                                        middleCaptured = true;
+                                        // Release the fallback 'last' once we got the preferred frame.
+                                        lastFrameJpeg = null;
+                                    }
+                                }
+                            }
+                            catch { }
+
+                            if (elapsedMem >= _chunkDurationSeconds)
+                            {
+                                var endTime = DateTime.UtcNow;
+                                if (_isIdle())
+                                {
+                                    firstFrameJpeg = null;
+                                    middleFrameJpeg = null;
+                                    lastFrameJpeg = null;
+                                    middleCaptured = false;
+                                    chunkStarted = false;
+                                    OnIdleDeleted?.Invoke(DateTime.UtcNow);
+                                }
+                                else
+                                {
+                                    if (_memory == null)
+                                    {
+                                        Logger.Error("ScreenRecorder: memory store is null but StoreFramesInMemory is enabled.");
+                                    }
+                                    else
+                                    {
+                                        var frames = new System.Collections.Generic.List<byte[]>(3);
+                                        if (_memImgRepresentativeFrameCount <= 1)
+                                        {
+                                            var single = middleFrameJpeg ?? lastFrameJpeg ?? firstFrameJpeg;
+                                            if (single != null) frames.Add(single);
+                                        }
+                                        else if (_memImgRepresentativeFrameCount == 2)
+                                        {
+                                            if (firstFrameJpeg != null) frames.Add(firstFrameJpeg);
+                                            if (lastFrameJpeg != null && !ReferenceEquals(lastFrameJpeg, firstFrameJpeg)) frames.Add(lastFrameJpeg);
+                                        }
+                                        else
+                                        {
+                                            if (firstFrameJpeg != null) frames.Add(firstFrameJpeg);
+                                            if (middleFrameJpeg != null && !ReferenceEquals(middleFrameJpeg, firstFrameJpeg)) frames.Add(middleFrameJpeg);
+                                            if (lastFrameJpeg != null && !ReferenceEquals(lastFrameJpeg, middleFrameJpeg) && !ReferenceEquals(lastFrameJpeg, firstFrameJpeg)) frames.Add(lastFrameJpeg);
+                                        }
+
+                                        if (frames.Count > 0)
+                                        {
+                                            var id = _memory.AddFrames(frames.ToArray(), chunkStart, endTime);
+                                            OnChunkSaved?.Invoke($"memimg://{id}", chunkStart, endTime);
+                                        }
+                                    }
+
+                                    firstFrameJpeg = null;
+                                    middleFrameJpeg = null;
+                                    lastFrameJpeg = null;
+                                    middleCaptured = false;
+                                    chunkStarted = false;
+                                }
+                            }
+                        }
+                        else
                         {
                             if (writer == null)
                             {
-                                // Initialize writer based on first frame size
                                 var size = bmp.Size;
                                 currentFilename = Path.Combine(_outputDir, $"chunk_{DateTime.Now:yyyyMMdd_HHmmss}.mp4");
                                 // Use lowercase 'mp4v' (0x7634706d) to avoid FFMPEG warning about 'MP4V' not being supported in mp4 container
@@ -72,23 +202,21 @@ namespace DayflowSharp.Services
                                 Logger.Info($"Started new chunk: {currentFilename}");
                             }
 
-                            // Convert bitmap to Mat (BGR)
                             var mat = BitmapToMat(bmp);
                             writer?.Write(mat);
                             mat.Dispose();
 
-                            // Check chunk duration
                             var elapsed = (DateTime.UtcNow - chunkStart).TotalSeconds;
                             if (elapsed >= _chunkDurationSeconds)
                             {
-                                // Close current chunk; skip if idle
                                 writer?.Release();
                                 writer?.Dispose();
                                 writer = null;
                                 var endTime = DateTime.UtcNow;
                                 if (_isIdle() && currentFilename != null)
                                 {
-                                    try { File.Delete(currentFilename); Logger.Info($"Deleted idle chunk: {currentFilename}"); } catch (Exception ex) { Logger.Warn("Failed to delete idle chunk: " + ex.Message); }
+                                    try { File.Delete(currentFilename); Logger.Info($"Deleted idle chunk: {currentFilename}"); }
+                                    catch (Exception ex) { Logger.Warn("Failed to delete idle chunk: " + ex.Message); }
                                     OnIdleDeleted?.Invoke(DateTime.UtcNow);
                                 }
                                 else if (currentFilename != null)
@@ -99,20 +227,15 @@ namespace DayflowSharp.Services
                                 currentFilename = null;
                             }
                         }
-                        catch (Exception ex)
-                        {
-                            Logger.Error("Error while writing frame: " + ex.Message);
-                        }
                     }
-                    else
+                    catch (Exception ex)
                     {
-                        // Capture failed (e.g. screen locked), wait a bit
-                        Thread.Sleep(1000);
+                        Logger.Error("Error while writing frame: " + ex.Message);
                     }
 
-                    var frameElapsed = (int)(DateTime.UtcNow - frameStart).TotalMilliseconds;
-                    var sleep = Math.Max(0, intervalMs - frameElapsed);
-                    Thread.Sleep(sleep);
+                    var frameElapsedMs = (int)(DateTime.UtcNow - frameStart).TotalMilliseconds;
+                    var sleep = intervalMs - frameElapsedMs;
+                    if (sleep > 0) Thread.Sleep(sleep);
                 }
             }
             finally
@@ -121,30 +244,60 @@ namespace DayflowSharp.Services
                 {
                     writer?.Release();
                     writer?.Dispose();
-                    
-                    // Handle the last partial chunk
+                }
+                catch { }
+
+                if (_storeFramesInMemory)
+                {
+                    var duration = (DateTime.UtcNow - chunkStart).TotalSeconds;
+                    if (chunkStarted && duration >= 5 && !_isIdle() && _memory != null)
+                    {
+                        var frames = new System.Collections.Generic.List<byte[]>(3);
+                        if (_memImgRepresentativeFrameCount <= 1)
+                        {
+                            var single = middleFrameJpeg ?? lastFrameJpeg ?? firstFrameJpeg;
+                            if (single != null) frames.Add(single);
+                        }
+                        else if (_memImgRepresentativeFrameCount == 2)
+                        {
+                            if (firstFrameJpeg != null) frames.Add(firstFrameJpeg);
+                            if (lastFrameJpeg != null && !ReferenceEquals(lastFrameJpeg, firstFrameJpeg)) frames.Add(lastFrameJpeg);
+                        }
+                        else
+                        {
+                            if (firstFrameJpeg != null) frames.Add(firstFrameJpeg);
+                            if (middleFrameJpeg != null && !ReferenceEquals(middleFrameJpeg, firstFrameJpeg)) frames.Add(middleFrameJpeg);
+                            if (lastFrameJpeg != null && !ReferenceEquals(lastFrameJpeg, middleFrameJpeg) && !ReferenceEquals(lastFrameJpeg, firstFrameJpeg)) frames.Add(lastFrameJpeg);
+                        }
+
+                        if (frames.Count > 0)
+                        {
+                            var id = _memory.AddFrames(frames.ToArray(), chunkStart, DateTime.UtcNow);
+                            OnChunkSaved?.Invoke($"memimg://{id}", chunkStart, DateTime.UtcNow);
+                        }
+                    }
+                }
+                else
+                {
                     if (currentFilename != null && File.Exists(currentFilename))
                     {
                         var info = new FileInfo(currentFilename);
-                        // If file is too small (e.g. < 5 seconds or < 100KB), delete it to avoid noise
                         var duration = (DateTime.UtcNow - chunkStart).TotalSeconds;
-                        if (duration < 5 || info.Length < 1024 * 10) 
+                        if (duration < 5 || info.Length < 1024 * 10)
                         {
-                            try 
-                            { 
-                                File.Delete(currentFilename); 
+                            try
+                            {
+                                File.Delete(currentFilename);
                                 Logger.Info($"Deleted short/empty chunk on stop: {currentFilename} ({duration:F1}s)");
-                            } 
+                            }
                             catch { }
                         }
                         else
                         {
-                            // Save it
                             OnChunkSaved?.Invoke(currentFilename, chunkStart, DateTime.UtcNow);
                         }
                     }
                 }
-                catch { }
             }
         }
 

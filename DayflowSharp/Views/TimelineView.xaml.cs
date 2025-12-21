@@ -55,6 +55,13 @@ namespace DayflowSharp.Views
                     return;
                 }
 
+                if (path.StartsWith("memimg://", StringComparison.OrdinalIgnoreCase))
+                {
+                    // memimg:// is image-only; no video playback.
+                    try { PreviewPlayer.Stop(); _previewTimer.Stop(); } catch { }
+                    return;
+                }
+
                 try
                 {
                     PreviewPlayer.Source = new Uri(path);

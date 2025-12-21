@@ -20,9 +20,18 @@ namespace DayflowSharp.Data
             _dbPath = Path.Combine(baseDir, "DayflowSharp.db");
         }
 
+        public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
+        {
+            _dbPath = string.Empty;
+        }
+
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {
-            optionsBuilder.UseSqlite($"Data Source={_dbPath}");
+            if (optionsBuilder.IsConfigured) return;
+            if (!string.IsNullOrWhiteSpace(_dbPath))
+            {
+                optionsBuilder.UseSqlite($"Data Source={_dbPath}");
+            }
         }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)

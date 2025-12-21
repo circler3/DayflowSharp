@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using DayflowSharp.Services;
+using DayflowSharp;
 
 namespace DayflowSharp.ViewModels
 {
@@ -51,6 +52,7 @@ namespace DayflowSharp.ViewModels
             AutoDailySummary = _config.Analysis.AutoDailySummary;
             DailySummaryTime = _config.Analysis.DailySummaryTime;
             LlmTimeoutSeconds = _config.Analysis.LlmTimeoutSeconds;
+            MemImgAnalysisFrameCount = _config.Analysis.MemImgAnalysisFrameCount;
 
             // UI
             Theme = _config.Ui.Theme;
@@ -60,6 +62,12 @@ namespace DayflowSharp.ViewModels
 
             // Data
             AutoBackup = _config.Data.AutoBackup;
+            StoreRecordingsInMemory = _config.Data.StoreRecordingsInMemory;
+            TempMaxMegabytes = _config.Data.TempMaxMegabytes;
+            TempMaxKeepMinutes = _config.Data.TempMaxKeepMinutes;
+            MemImgRepresentativeFrameCount = _config.Data.MemImgRepresentativeFrameCount;
+            UseInMemoryDatabase = _config.Data.UseInMemoryDatabase;
+            DatabaseCheckpointMinutes = _config.Data.DatabaseCheckpointMinutes;
         }
 
         // Design-time / fallback constructor (no DB operations; avoids hard dependencies)
@@ -91,6 +99,7 @@ namespace DayflowSharp.ViewModels
             AutoDailySummary = _config.Analysis.AutoDailySummary;
             DailySummaryTime = _config.Analysis.DailySummaryTime;
             LlmTimeoutSeconds = _config.Analysis.LlmTimeoutSeconds;
+            MemImgAnalysisFrameCount = _config.Analysis.MemImgAnalysisFrameCount;
 
             // UI
             Theme = _config.Ui.Theme;
@@ -100,6 +109,12 @@ namespace DayflowSharp.ViewModels
 
             // Data
             AutoBackup = _config.Data.AutoBackup;
+            StoreRecordingsInMemory = _config.Data.StoreRecordingsInMemory;
+            TempMaxMegabytes = _config.Data.TempMaxMegabytes;
+            TempMaxKeepMinutes = _config.Data.TempMaxKeepMinutes;
+            MemImgRepresentativeFrameCount = _config.Data.MemImgRepresentativeFrameCount;
+            UseInMemoryDatabase = _config.Data.UseInMemoryDatabase;
+            DatabaseCheckpointMinutes = _config.Data.DatabaseCheckpointMinutes;
         }
 
         // Recording properties
@@ -149,6 +164,9 @@ namespace DayflowSharp.ViewModels
         [ObservableProperty]
         private int llmTimeoutSeconds;
 
+        [ObservableProperty]
+        private int memImgAnalysisFrameCount;
+
         // UI properties
         [ObservableProperty]
         private string theme = "light";
@@ -165,6 +183,43 @@ namespace DayflowSharp.ViewModels
         // Data properties
         [ObservableProperty]
         private bool autoBackup;
+
+        [ObservableProperty]
+        private bool storeRecordingsInMemory;
+
+        [ObservableProperty]
+        private int tempMaxMegabytes;
+
+        [ObservableProperty]
+        private int tempMaxKeepMinutes;
+
+        [ObservableProperty]
+        private int memImgRepresentativeFrameCount;
+
+        [ObservableProperty]
+        private bool useInMemoryDatabase;
+
+        [ObservableProperty]
+        private int databaseCheckpointMinutes;
+
+        partial void OnStoreRecordingsInMemoryChanged(bool value)
+        {
+            if (!value) UseInMemoryDatabase = false;
+        }
+
+        private static int Clamp123(int value)
+        {
+            if (value < 1) return 1;
+            if (value > 3) return 3;
+            return value;
+        }
+
+        private static int ClampCheckpointMinutes(int value)
+        {
+            // Keep it simple: must be at least 1 minute.
+            if (value < 1) return 1;
+            return value;
+        }
 
         [RelayCommand]
         private void BackupNow()
@@ -223,8 +278,16 @@ namespace DayflowSharp.ViewModels
         }
 
         [RelayCommand]
+        private void OpenDataFolder()
+        {
+            _appLifetime.OpenFolder(AppPaths.DataDir);
+        }
+
+        [RelayCommand]
         private void Save()
         {
+            var oldUseInMemoryDb = _config.Data.UseInMemoryDatabase;
+
             _config.Recording = _config.Recording with
             {
                 Fps = this.Fps,
@@ -245,7 +308,8 @@ namespace DayflowSharp.ViewModels
                 AutoCategorize = this.AutoCategorize,
                 AutoDailySummary = this.AutoDailySummary,
                 DailySummaryTime = this.DailySummaryTime,
-                LlmTimeoutSeconds = this.LlmTimeoutSeconds
+                LlmTimeoutSeconds = this.LlmTimeoutSeconds,
+                MemImgAnalysisFrameCount = Clamp123(this.MemImgAnalysisFrameCount)
             };
 
             _config.Ui = _config.Ui with
@@ -258,12 +322,23 @@ namespace DayflowSharp.ViewModels
 
             _config.Data = _config.Data with
             {
-                AutoBackup = this.AutoBackup
+                AutoBackup = this.AutoBackup,
+                StoreRecordingsInMemory = this.StoreRecordingsInMemory,
+                TempMaxMegabytes = this.TempMaxMegabytes,
+                TempMaxKeepMinutes = this.TempMaxKeepMinutes,
+                MemImgRepresentativeFrameCount = Clamp123(this.MemImgRepresentativeFrameCount),
+                UseInMemoryDatabase = this.StoreRecordingsInMemory && this.UseInMemoryDatabase,
+                DatabaseCheckpointMinutes = ClampCheckpointMinutes(this.DatabaseCheckpointMinutes)
             };
 
             _config.Save();
             ConfigSaved?.Invoke(this, EventArgs.Empty);
             try { _messenger?.Send(new ConfigSavedMessage()); } catch { }
+
+            if (oldUseInMemoryDb != _config.Data.UseInMemoryDatabase)
+            {
+                _dialogs.ShowInfo("设置已保存。内存数据库模式的变更需要重启应用后生效。", "提示");
+            }
         }
     }
 }

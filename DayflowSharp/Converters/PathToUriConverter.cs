@@ -13,6 +13,17 @@ namespace DayflowSharp.Converters
             if (string.IsNullOrEmpty(path)) return null;
             try
             {
+                if (path.StartsWith("mem://", StringComparison.OrdinalIgnoreCase))
+                {
+                    var id = path.Substring("mem://".Length);
+                    if (System.Windows.Application.Current is App app)
+                    {
+                        var server = app.Services.GetService(typeof(Services.InMemoryMediaServer)) as Services.InMemoryMediaServer;
+                        if (server != null && server.IsRunning) return server.GetVideoUri(id);
+                    }
+                    return null;
+                }
+
                 if (File.Exists(path))
                 {
                     return new Uri(path);

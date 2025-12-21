@@ -10,6 +10,8 @@
 
     <UserControl.Resources>
         <conv:PathToUriConverter x:Key="PathToUri" />
+        <conv:MemImgPathToVisibilityConverter x:Key="MemImgVisibility" />
+        <conv:MemImgPathToImageSourceConverter x:Key="MemImgToImage" />
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
 
         <DataTemplate DataType="{x:Type models:TimelineActivity}" x:Key="ActivityTemplate">
@@ -131,8 +133,25 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <TextBlock Text="预览" FontWeight="Bold" Margin="4"/>
-                    <MediaElement x:Name="PreviewPlayer" Grid.Row="1" LoadedBehavior="Manual" UnloadedBehavior="Stop" Stretch="Uniform" MinHeight="160" MediaOpened="PreviewPlayer_MediaOpened" Source="{Binding SelectedActivity.Path, Converter={StaticResource PathToUri}}"/>
-                    <StackPanel Grid.Row="2" Orientation="Vertical" Margin="0,8,0,0">
+
+                    <MediaElement x:Name="PreviewPlayer"
+                                 Grid.Row="1"
+                                 LoadedBehavior="Manual"
+                                 UnloadedBehavior="Stop"
+                                 Stretch="Uniform"
+                                 MinHeight="160"
+                                 MediaOpened="PreviewPlayer_MediaOpened"
+                                 Source="{Binding SelectedActivity.Path, Converter={StaticResource PathToUri}}"
+                                 Visibility="{Binding SelectedActivity.Path, Converter={StaticResource MemImgVisibility}, ConverterParameter=invert}" />
+
+                    <Image Grid.Row="1"
+                           Stretch="Uniform"
+                           MinHeight="160"
+                           Source="{Binding SelectedActivity.Path, Converter={StaticResource MemImgToImage}}"
+                              Visibility="{Binding SelectedActivity.Path, Converter={StaticResource MemImgVisibility}}"/>
+
+                    <StackPanel Grid.Row="2" Orientation="Vertical" Margin="0,8,0,0"
+                                Visibility="{Binding SelectedActivity.Path, Converter={StaticResource MemImgVisibility}, ConverterParameter=invert}">
                         <Slider x:Name="PreviewSlider" Minimum="0" Maximum="1" ValueChanged="PreviewSlider_ValueChanged"/>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <Button Content="播放" Command="{Binding PreviewPlayCommand}" Padding="8,4"/>

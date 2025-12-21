@@ -17,9 +17,11 @@ namespace DayflowSharp.Services
 
         private readonly string _baseDir;
         private readonly ActivityMapper _mapper;
+        private readonly IMemoryMediaStore? _memory;
+        private readonly AppDatabase _database;
 
         // baseDir optional; default to executable 'data' folder
-        public StorageService(string? baseDir = null, ActivityMapper? mapper = null)
+        public StorageService(string? baseDir = null, ActivityMapper? mapper = null, IMemoryMediaStore? memory = null, AppDatabase? database = null)
         {
             if (string.IsNullOrWhiteSpace(baseDir))
             {
@@ -29,13 +31,17 @@ namespace DayflowSharp.Services
 
             Directory.CreateDirectory(baseDir);
             _baseDir = baseDir;
-            _dbPath = Path.Combine(baseDir, "DayflowSharp.db");
+            _dbPath = Path.Combine(AppPaths.DataDir, "DayflowSharp.db");
             
             // Fallback if mapper not provided
             _mapper = mapper ?? new ActivityMapper();
+            _memory = memory;
+
+            _database = database ?? new AppDatabase(Config.Load());
+            _database.Initialize();
 
             // ensure database and tables exist via EF migrations-style EnsureCreated
-            using (var db = new AppDbContext(baseDir))
+            using (var db = _database.CreateDbContext())
             {
                 db.Database.EnsureCreated();
                 
@@ -107,9 +113,93 @@ namespace DayflowSharp.Services
             }
         }
 
+        private bool IsChunkPathAvailable(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return false;
+
+            if (path.StartsWith("memimg://", StringComparison.OrdinalIgnoreCase))
+            {
+                var id = path.Substring("memimg://".Length);
+                return _memory != null && _memory.Contains(id);
+            }
+
+            // mem:// is for video playback; if present but store doesn't have MP4, treat as missing for chunk records
+            if (path.StartsWith("mem://", StringComparison.OrdinalIgnoreCase))
+            {
+                var id = path.Substring("mem://".Length);
+                return _memory != null && _memory.Contains(id);
+            }
+
+            try { return File.Exists(path); }
+            catch { return false; }
+        }
+
+        public void PruneMissingRecordings()
+        {
+            try
+            {
+                using var db = _database.CreateDbContext();
+
+                var chunks = db.RecordingChunks.Select(r => new { r.Id, r.FilePath }).ToList();
+                var missingChunkIds = chunks
+                    .Where(x => !IsChunkPathAvailable(x.FilePath))
+                    .Select(x => x.Id)
+                    .ToList();
+
+                if (missingChunkIds.Count > 0)
+                {
+                    var toRemove = db.RecordingChunks.Where(r => missingChunkIds.Contains(r.Id)).ToList();
+                    if (toRemove.Count > 0) db.RecordingChunks.RemoveRange(toRemove);
+                }
+
+                // Activities are linked by TimelapsePath (string). Remove those whose underlying media is gone.
+                // For missing media: keep analyzed activity rows (title/summary/etc) but clear TimelapsePath.
+                // This way, reboot/shutdown can lose RAM media without losing analysis results.
+                var missingActs = db.TimelineActivities
+                    .Where(a => !string.IsNullOrWhiteSpace(a.TimelapsePath) && !IsChunkPathAvailable(a.TimelapsePath!))
+                    .ToList();
+
+                int changedActivities = 0;
+                if (missingActs.Count > 0)
+                {
+                    foreach (var a in missingActs)
+                    {
+                        var hasAnalysis =
+                            !string.IsNullOrWhiteSpace(a.Title) ||
+                            !string.IsNullOrWhiteSpace(a.Summary) ||
+                            !string.IsNullOrWhiteSpace(a.Tags) ||
+                            a.ProductivityScore != null ||
+                            !string.IsNullOrWhiteSpace(a.ProjectName) ||
+                            !string.IsNullOrWhiteSpace(a.AppNames) ||
+                            a.CategoryId != null;
+
+                        if (hasAnalysis)
+                        {
+                            a.TimelapsePath = null;
+                            a.UpdatedAt = DateTime.UtcNow;
+                            changedActivities++;
+                        }
+                        else
+                        {
+                            db.TimelineActivities.Remove(a);
+                        }
+                    }
+                }
+
+                if (missingChunkIds.Count > 0 || changedActivities > 0 || missingActs.Any(a => db.Entry(a).State == EntityState.Deleted))
+                {
+                    db.SaveChanges();
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"PruneMissingRecordings failed: {ex.Message}");
+            }
+        }
+
         public void SaveChunkRecord(string filePath, DateTime start, DateTime end)
         {
-            using var db = new AppDbContext(_baseDir);
+            using var db = _database.CreateDbContext();
             var entity = new RecordingChunkEntity
             {
                 FilePath = filePath,
@@ -149,8 +239,8 @@ namespace DayflowSharp.Services
             // Prune DB records whose files no longer exist
             try
             {
-                using var db = new AppDbContext(_baseDir);
-                var toDelete = db.RecordingChunks.Where(r => !File.Exists(r.FilePath)).ToList();
+                using var db = _database.CreateDbContext();
+                var toDelete = db.RecordingChunks.Where(r => !IsChunkPathAvailable(r.FilePath)).ToList();
                 if (toDelete.Any())
                 {
                     db.RecordingChunks.RemoveRange(toDelete);
@@ -160,11 +250,128 @@ namespace DayflowSharp.Services
             catch { }
         }
 
+        public void CleanupTempRecordings(int maxKeepMinutes, int maxMegabytes, string chunksBaseDir)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(chunksBaseDir) || !Directory.Exists(chunksBaseDir)) return;
+
+                var nowUtc = DateTime.UtcNow;
+                var maxBytes = maxMegabytes <= 0 ? 0 : (long)maxMegabytes * 1024L * 1024L;
+                var cutoffUtc = maxKeepMinutes <= 0 ? DateTime.MaxValue : nowUtc.AddMinutes(-maxKeepMinutes);
+
+                var files = Directory
+                    .EnumerateFiles(chunksBaseDir, "*", SearchOption.AllDirectories)
+                    .Select(p =>
+                    {
+                        try
+                        {
+                            var fi = new FileInfo(p);
+                            return new { Path = p, fi.Length, LastWriteUtc = fi.LastWriteTimeUtc };
+                        }
+                        catch
+                        {
+                            return new { Path = p, Length = 0L, LastWriteUtc = DateTime.MinValue };
+                        }
+                    })
+                    .ToList();
+
+                if (files.Count == 0) return;
+
+                var deleteSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                // 1) Time-based cleanup
+                if (maxKeepMinutes > 0)
+                {
+                    foreach (var f in files)
+                    {
+                        if (f.LastWriteUtc != DateTime.MinValue && f.LastWriteUtc < cutoffUtc)
+                        {
+                            deleteSet.Add(f.Path);
+                        }
+                    }
+                }
+
+                // 2) Size-based cleanup (delete oldest until within maxBytes)
+                if (maxBytes > 0)
+                {
+                    long total = files.Sum(f => f.Length);
+                    if (total > maxBytes)
+                    {
+                        foreach (var f in files.OrderBy(f => f.LastWriteUtc))
+                        {
+                            if (total <= maxBytes) break;
+                            if (deleteSet.Add(f.Path))
+                            {
+                                total -= f.Length;
+                            }
+                        }
+                    }
+                }
+                else if (maxMegabytes == 0)
+                {
+                    // 0 means keep nothing.
+                    foreach (var f in files) deleteSet.Add(f.Path);
+                }
+
+                if (deleteSet.Count == 0) return;
+
+                var toDelete = deleteSet.ToList();
+
+                // Remove DB records first (chunks + activities)
+                try
+                {
+                    using var db = _database.CreateDbContext();
+                    var chunks = db.RecordingChunks.Where(r => toDelete.Contains(r.FilePath)).ToList();
+                    if (chunks.Count > 0) db.RecordingChunks.RemoveRange(chunks);
+
+                    var activities = db.TimelineActivities.Where(a => a.TimelapsePath != null && toDelete.Contains(a.TimelapsePath)).ToList();
+                    if (activities.Count > 0) db.TimelineActivities.RemoveRange(activities);
+
+                    if (chunks.Count > 0 || activities.Count > 0) db.SaveChanges();
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn($"CleanupTempRecordings: DB cleanup failed: {ex.Message}");
+                }
+
+                // Delete files on disk
+                foreach (var p in toDelete)
+                {
+                    try
+                    {
+                        if (File.Exists(p)) File.Delete(p);
+                    }
+                    catch { }
+                }
+
+                // Remove empty directories
+                try
+                {
+                    foreach (var dir in Directory.EnumerateDirectories(chunksBaseDir, "*", SearchOption.AllDirectories)
+                        .OrderByDescending(d => d.Length))
+                    {
+                        try
+                        {
+                            if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                                Directory.Delete(dir, false);
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"CleanupTempRecordings failed: {ex.Message}");
+            }
+        }
+
         public void CleanupDuplicates()
         {
             try
             {
-                using var db = new AppDbContext(_baseDir);
+                using var db = _database.CreateDbContext();
                 // Group by TimelapsePath to find duplicates
                 var allActivities = db.TimelineActivities.ToList();
                 var duplicates = allActivities
@@ -200,7 +407,7 @@ namespace DayflowSharp.Services
 
         public IEnumerable<(string path, DateTime start, DateTime end)> GetChunksForDate(DateTime date)
         {
-            using var db = new AppDbContext(_baseDir);
+            using var db = _database.CreateDbContext();
             var dayStart = date.Date;
             var dayEnd = date.Date.AddDays(1);
 
@@ -219,7 +426,7 @@ namespace DayflowSharp.Services
         public (int count, TimeSpan totalDuration) GetTodayStats()
         {
             var date = DateTime.Today;
-            using var db = new AppDbContext(_baseDir);
+            using var db = _database.CreateDbContext();
             var q = db.RecordingChunks.Where(r => r.StartTime >= date && r.StartTime < date.AddDays(1)).ToList();
             int count = 0; TimeSpan total = TimeSpan.Zero;
             foreach (var r in q)
@@ -248,7 +455,7 @@ namespace DayflowSharp.Services
         // Get chunks that are not yet covered by any timeline activity
         public List<RecordingChunkEntity> GetUnanalyzedChunks(DateTime date)
         {
-            using var db = new AppDbContext(_baseDir);
+            using var db = _database.CreateDbContext();
             var dayStart = date.Date;
             var dayEnd = date.Date.AddDays(1);
 
@@ -282,7 +489,7 @@ namespace DayflowSharp.Services
         {
             try
             {
-                using var db = new AppDbContext(_baseDir);
+                using var db = _database.CreateDbContext();
                 var activity = db.TimelineActivities.FirstOrDefault(t => t.TimelapsePath == timelapsePath);
                 if (activity != null)
                 {
@@ -315,7 +522,7 @@ namespace DayflowSharp.Services
 
         public IEnumerable<TimelineActivity> GetActivitiesForDate(DateTime date)
         {
-            using var db = new AppDbContext(_baseDir);
+            using var db = _database.CreateDbContext();
             var dayStart = date.Date;
             var dayEnd = date.Date.AddDays(1);
 
@@ -330,7 +537,7 @@ namespace DayflowSharp.Services
 
         public IEnumerable<TimelineActivity> GetActivities(DateTime start, DateTime end)
         {
-            using var db = new AppDbContext(_baseDir);
+            using var db = _database.CreateDbContext();
             var entities = db.TimelineActivities
                 .Include(a => a.Category)
                 .Where(a => a.StartTime >= start && a.StartTime < end)
@@ -342,7 +549,7 @@ namespace DayflowSharp.Services
 
         public DailySummaryEntity? GetDailySummary(DateTime date)
         {
-            using var db = new AppDbContext(_baseDir);
+            using var db = _database.CreateDbContext();
             return db.DailySummaries.FirstOrDefault(d => d.Date == date.Date);
         }
 
@@ -352,7 +559,7 @@ namespace DayflowSharp.Services
         {
             try
             {
-                using var db = new AppDbContext(_baseDir);
+                using var db = _database.CreateDbContext();
                 var day = date.Date;
                 var existing = db.DailySummaries.FirstOrDefault(d => d.Date == day);
                 if (existing != null)
@@ -396,7 +603,7 @@ namespace DayflowSharp.Services
         {
             try
             {
-                using var db = new AppDbContext(_baseDir);
+                using var db = _database.CreateDbContext();
                 var entity = db.TimelineActivities.FirstOrDefault(t => t.TimelapsePath == timelapsePath);
                 if (entity != null)
                 {
@@ -416,7 +623,7 @@ namespace DayflowSharp.Services
         {
             try
             {
-                using var db = new AppDbContext(_baseDir);
+                using var db = _database.CreateDbContext();
 
                 // Ensure category exists or create
                 int? categoryId = null;
@@ -489,6 +696,9 @@ namespace DayflowSharp.Services
             {
                 var dir = Path.GetDirectoryName(destinationPath);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+                // If DB runs in memory, checkpoint first so the disk file is up-to-date.
+                try { _database.CheckpointToDisk(); } catch { }
                 
                 // Use SqliteConnection to perform online backup if possible, or just file copy
                 // File copy is simplest but requires no locks.
@@ -510,6 +720,9 @@ namespace DayflowSharp.Services
                 Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
                 
                 File.Copy(sourcePath, _dbPath, true);
+
+                // If DB runs in memory, reload it from disk.
+                try { _database.ReloadFromDisk(); } catch { }
             }
             catch (Exception ex)
             {

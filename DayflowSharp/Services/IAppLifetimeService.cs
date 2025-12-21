@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 
 namespace DayflowSharp.Services
 {
@@ -7,6 +8,7 @@ namespace DayflowSharp.Services
     {
         void Shutdown();
         void RestartAndShutdown();
+        void OpenFolder(string path);
     }
 
     public sealed class AppLifetimeService : IAppLifetimeService
@@ -29,6 +31,24 @@ namespace DayflowSharp.Services
             catch { }
 
             Shutdown();
+        }
+
+        public void OpenFolder(string path)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(path)) return;
+                Directory.CreateDirectory(path);
+
+                Process.Start(new ProcessStartInfo(path)
+                {
+                    UseShellExecute = true
+                });
+            }
+            catch
+            {
+                // Ignore; opening Explorer is best-effort.
+            }
         }
     }
 }

@@ -11,6 +11,7 @@ namespace DayflowSharp.Services
     public sealed class AnalysisSchedulerService : IDisposable
     {
         private readonly StorageService _storage;
+        private readonly IMemoryMediaStore? _memory;
 
         private STimer? _analysisTimer;
         private DateTime? _lastAnalysisRun;
@@ -18,9 +19,10 @@ namespace DayflowSharp.Services
         private readonly SemaphoreSlim _runGate = new(1, 1);
         private CancellationTokenSource? _cts;
 
-        public AnalysisSchedulerService(StorageService storage)
+        public AnalysisSchedulerService(StorageService storage, IMemoryMediaStore? memory = null)
         {
             _storage = storage;
+            _memory = memory;
         }
 
         public void Start()
@@ -108,6 +110,8 @@ namespace DayflowSharp.Services
                 var provider = Services.AI.ProviderFactory.Create(providerName);
                 var model = cfg.Analysis.ModelName;
                 var timeout = cfg.Analysis.LlmTimeoutSeconds;
+                var analysisFrameCount = cfg.Analysis.MemImgAnalysisFrameCount;
+                var representativeFrameCount = cfg.Data.MemImgRepresentativeFrameCount;
 
                 // Group chunks into sessions (e.g. max 15 minutes or break > 1 min)
                 var sessions = new List<List<Models.RecordingChunkEntity>>();
@@ -140,7 +144,7 @@ namespace DayflowSharp.Services
                 foreach (var session in sessions)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    await AnalyzeSessionAsync(session, provider, model, timeout);
+                    await AnalyzeSessionAsync(session, provider, model, timeout, representativeFrameCount, analysisFrameCount);
                 }
             }
             catch (OperationCanceledException)
@@ -157,7 +161,9 @@ namespace DayflowSharp.Services
             List<Models.RecordingChunkEntity> session,
             Services.AI.IAIProvider provider,
             string model,
-            int timeout)
+            int timeout,
+            int representativeFrameCount,
+            int analysisFrameCount)
         {
             try
             {
@@ -182,8 +188,27 @@ namespace DayflowSharp.Services
                 var imagesBase64 = new List<string>();
                 foreach (var chunk in selectedChunks)
                 {
-                    var frames = VideoFrameExtractor.ExtractFramesBase64(chunk.FilePath, 1);
-                    if (frames.Any()) imagesBase64.Add(frames.First());
+                    if (chunk.FilePath.StartsWith("memimg://", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var id = chunk.FilePath.Substring("memimg://".Length);
+                        if (_memory != null && _memory.TryGetJpegFrames(id, out var jpegs) && jpegs.Length > 0)
+                        {
+                            AddSelectedFrames(imagesBase64, jpegs, analysisFrameCount);
+                        }
+                        continue;
+                    }
+
+                    var rep = ClampMinMax(representativeFrameCount, 1, 3);
+                    var extracted = VideoFrameExtractor.ExtractFramesBase64(chunk.FilePath, rep);
+                    if (extracted.Count > 0)
+                    {
+                        var selected = SelectIndices(extracted.Count, ClampMinMax(analysisFrameCount, 1, 3));
+                        foreach (var idx in selected)
+                        {
+                            if (idx >= 0 && idx < extracted.Count)
+                                imagesBase64.Add(extracted[idx]);
+                        }
+                    }
                 }
 
                 var basePrompt = Services.AI.PromptTemplates.GetActivityAnalysisPrompt();
@@ -255,6 +280,43 @@ namespace DayflowSharp.Services
             catch (Exception ex)
             {
                 Logger.Error($"[Scheduled Analysis] Failed to analyze session: {ex.Message}");
+            }
+        }
+
+        private static int ClampMinMax(int value, int min, int max)
+        {
+            if (value < min) return min;
+            if (value > max) return max;
+            return value;
+        }
+
+        private static int[] SelectIndices(int count, int take)
+        {
+            if (count <= 0) return Array.Empty<int>();
+            if (take <= 1) return new[] { count / 2 };
+            if (take == 2) return count == 1 ? new[] { 0 } : new[] { 0, count - 1 };
+
+            if (count <= 3)
+            {
+                // take all
+                var all = new int[count];
+                for (int i = 0; i < count; i++) all[i] = i;
+                return all;
+            }
+
+            return new[] { 0, count / 2, count - 1 }.Distinct().ToArray();
+        }
+
+        private static void AddSelectedFrames(List<string> target, byte[][] frames, int analysisFrameCount)
+        {
+            var take = ClampMinMax(analysisFrameCount, 1, 3);
+            var indices = SelectIndices(frames.Length, take);
+            foreach (var idx in indices)
+            {
+                if (idx < 0 || idx >= frames.Length) continue;
+                var jpg = frames[idx];
+                if (jpg == null || jpg.Length == 0) continue;
+                target.Add(Convert.ToBase64String(jpg));
             }
         }
 

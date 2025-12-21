@@ -10,15 +10,17 @@ namespace DayflowSharp.Services
     {
         private readonly StorageService _storage;
         private readonly IMessenger _messenger;
+        private readonly IMemoryMediaStore _memory;
 
         private ScreenRecorder? _recorder;
         private STimer? _cleanupTimer;
         private Config _config;
 
-        public RecordingHostService(StorageService storage, IMessenger messenger)
+        public RecordingHostService(StorageService storage, IMessenger messenger, IMemoryMediaStore memory)
         {
             _storage = storage;
             _messenger = messenger;
+            _memory = memory;
             _config = Config.Load();
 
             _messenger.Register<ConfigSavedMessage>(this, (_, __) => ReloadAndRestart());
@@ -48,12 +50,22 @@ namespace DayflowSharp.Services
             StopRecorder();
 
             var outDir = Path.Combine(Config.ConfigDir, "chunks", DateTime.Now.ToString("yyyyMMdd"));
-            Directory.CreateDirectory(outDir);
+            if (!_config.Data.StoreRecordingsInMemory)
+            {
+                Directory.CreateDirectory(outDir);
+            }
 
             Func<bool> isIdle = () =>
                 _config.Recording.IgnoreIdle && IdleService.IsIdle(_config.Recording.IdleThresholdSeconds);
 
-            _recorder = new ScreenRecorder(outDir, _config.Recording.Fps, _config.Recording.ChunkDurationSeconds, isIdle);
+            _recorder = new ScreenRecorder(
+                outDir,
+                _config.Recording.Fps,
+                _config.Recording.ChunkDurationSeconds,
+                isIdle,
+                _memory,
+                storeFramesInMemory: _config.Data.StoreRecordingsInMemory,
+                memImgRepresentativeFrameCount: _config.Data.MemImgRepresentativeFrameCount);
             _recorder.OnChunkSaved = (path, start, end) => _storage.SaveChunkRecord(path, start, end);
             _recorder.OnIdleDeleted = _ => _messenger.Send(new DashboardRefreshMessage());
             _recorder.Start();
@@ -63,8 +75,16 @@ namespace DayflowSharp.Services
             _cleanupTimer.AutoReset = true;
             _cleanupTimer.Elapsed += (_, __) =>
             {
-                var chunksBaseDir = Path.Combine(Config.ConfigDir, "chunks");
-                _storage.CleanupOldRecordings(_config.Recording.RetentionDays, chunksBaseDir);
+                if (_config.Data.StoreRecordingsInMemory)
+                {
+                    _memory.Cleanup(_config.Data.TempMaxKeepMinutes, _config.Data.TempMaxMegabytes);
+                    _storage.PruneMissingRecordings();
+                }
+                else
+                {
+                    var chunksBaseDir = Path.Combine(Config.ConfigDir, "chunks");
+                    _storage.CleanupOldRecordings(_config.Recording.RetentionDays, chunksBaseDir);
+                }
             };
             _cleanupTimer.Start();
         }

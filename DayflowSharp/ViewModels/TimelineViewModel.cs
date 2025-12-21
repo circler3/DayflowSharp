@@ -87,6 +87,7 @@ namespace DayflowSharp.ViewModels
             if (activity == null) return;
             var path = activity.Path;
             if (string.IsNullOrEmpty(path)) return;
+            if (path.StartsWith("memimg://", StringComparison.OrdinalIgnoreCase)) return;
             var dir = System.IO.Path.GetDirectoryName(path) ?? Config.ConfigDir;
             try { Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true }); } catch { }
         }

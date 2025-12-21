@@ -5,9 +5,28 @@ using System.Text.Json;
 namespace DayflowSharp
 {
     public record RecordingConfig(double Fps = 0.2, int ChunkDurationSeconds = 15, int RetentionDays = 3, string VideoQuality = "medium", bool IgnoreIdle = true, int IdleThresholdSeconds = 300);
-    public record AnalysisConfig(string Provider = "ollama", string ModelName = "qwen3-vl:8b", string DailySummaryModelName = "qwen3-vl:8b", int AnalysisIntervalMinutes = 15, int ContextWindowMinutes = 60, bool AutoCategorize = true, bool AutoDailySummary = true, string DailySummaryTime = "22:00", int LlmTimeoutSeconds = 120);
+    public record AnalysisConfig(
+        string Provider = "ollama",
+        string ModelName = "qwen3-vl:8b",
+        string DailySummaryModelName = "qwen3-vl:8b",
+        int AnalysisIntervalMinutes = 15,
+        int ContextWindowMinutes = 60,
+        bool AutoCategorize = true,
+        bool AutoDailySummary = true,
+        string DailySummaryTime = "22:00",
+        int LlmTimeoutSeconds = 120,
+        int MemImgAnalysisFrameCount = 1);
     public record UIConfig(string Theme = "light", string Language = "en", bool ShowNotifications = true, bool MinimizeToTray = true);
-    public record DataConfig(bool AutoBackup = false, int BackupRetentionDays = 7, string BackupPath = "");
+    public record DataConfig(
+        bool AutoBackup = false,
+        int BackupRetentionDays = 7,
+        string BackupPath = "",
+        bool StoreRecordingsInMemory = false,
+        int TempMaxMegabytes = 2048,
+        int TempMaxKeepMinutes = 24 * 60,
+        int MemImgRepresentativeFrameCount = 3,
+        bool UseInMemoryDatabase = false,
+        int DatabaseCheckpointMinutes = 24 * 60);
 
     public class Config
     {
