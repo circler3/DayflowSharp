@@ -10,26 +10,22 @@ namespace DayflowSharp.Services
         private sealed class Entry
         {
             public required string Id { get; init; }
-            public required byte[] Mp4 { get; init; }
             public required byte[][] JpegFrames { get; init; }
             public required DateTime CreatedUtc { get; init; }
             public required DateTime StartUtc { get; init; }
             public required DateTime EndUtc { get; init; }
-            public long TotalBytes => (Mp4?.LongLength ?? 0) + (JpegFrames?.Sum(f => (long)(f?.Length ?? 0)) ?? 0);
+            public long TotalBytes => (JpegFrames?.Sum(f => (long)(f?.Length ?? 0)) ?? 0);
         }
 
         private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.OrdinalIgnoreCase);
 
-        public string AddMp4(byte[] mp4Bytes, byte[][] jpegFrames, DateTime startUtc, DateTime endUtc)
+        public string AddFrames(byte[][] jpegFrames, DateTime startUtc, DateTime endUtc)
         {
-            if (mp4Bytes == null) throw new ArgumentNullException(nameof(mp4Bytes));
             jpegFrames ??= Array.Empty<byte[]>();
-
             var id = Guid.NewGuid().ToString("N");
             var entry = new Entry
             {
                 Id = id,
-                Mp4 = mp4Bytes,
                 JpegFrames = jpegFrames,
                 CreatedUtc = DateTime.UtcNow,
                 StartUtc = startUtc,
@@ -38,21 +34,6 @@ namespace DayflowSharp.Services
 
             _entries[id] = entry;
             return id;
-        }
-
-        public string AddFrames(byte[][] jpegFrames, DateTime startUtc, DateTime endUtc)
-        {
-            jpegFrames ??= Array.Empty<byte[]>();
-            return AddMp4(Array.Empty<byte>(), jpegFrames, startUtc, endUtc);
-        }
-
-        public bool TryGetMp4(string id, out byte[] mp4Bytes)
-        {
-            mp4Bytes = Array.Empty<byte>();
-            if (string.IsNullOrWhiteSpace(id)) return false;
-            if (!_entries.TryGetValue(id, out var entry)) return false;
-            mp4Bytes = entry.Mp4;
-            return true;
         }
 
         public bool TryGetJpegFrames(string id, out byte[][] jpegFrames)
