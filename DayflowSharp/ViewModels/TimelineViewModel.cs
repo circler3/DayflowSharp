@@ -5,19 +5,16 @@ using CommunityToolkit.Mvvm.Input;
 using DayflowSharp.Services;
 using DayflowSharp.Models;
 using System.Diagnostics;
-using CommunityToolkit.Mvvm.Messaging;
 
 namespace DayflowSharp.ViewModels
 {
     public partial class TimelineViewModel : ObservableObject
     {
         private readonly StorageService _storage;
-        private readonly IPlaybackService _playback;
 
-        public TimelineViewModel(StorageService storage, IPlaybackService playback)
+        public TimelineViewModel(StorageService storage)
         {
             _storage = storage;
-            _playback = playback;
             Activities = new ObservableCollection<TimelineActivity>();
             SelectedDate = DateTime.Today;
             LoadForDateCommand.Execute(SelectedDate);
@@ -74,14 +71,6 @@ namespace DayflowSharp.ViewModels
         }
 
         [RelayCommand]
-        private void PlayActivity(TimelineActivity? activity)
-        {
-            if (activity == null) return;
-            SelectedActivity = activity;
-            _playback.Play(activity.Path);
-        }
-
-        [RelayCommand]
         private void OpenActivityFolder(TimelineActivity? activity)
         {
             if (activity == null) return;
@@ -90,22 +79,6 @@ namespace DayflowSharp.ViewModels
             if (path.StartsWith("memimg://", StringComparison.OrdinalIgnoreCase)) return;
             var dir = System.IO.Path.GetDirectoryName(path) ?? Config.ConfigDir;
             try { Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true }); } catch { }
-        }
-
-        // Preview controls bound to UI buttons
-        [RelayCommand]
-        private void PreviewPlay()
-        {
-            if (SelectedActivity != null)
-            {
-                _playback.Play(SelectedActivity.Path);
-            }
-        }
-
-        [RelayCommand]
-        private void PreviewStop()
-        {
-            _playback.Stop();
         }
     }
 }

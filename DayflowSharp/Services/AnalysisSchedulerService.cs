@@ -113,6 +113,10 @@ namespace DayflowSharp.Services
                 var analysisFrameCount = cfg.Analysis.MemImgAnalysisFrameCount;
                 var representativeFrameCount = cfg.Data.MemImgRepresentativeFrameCount;
 
+                var gapMinutes = cfg.Analysis.SessionGapMinutes;
+                if (gapMinutes <= 0) gapMinutes = 5;
+                var maxSessionMinutes = cfg.Analysis.SessionMaxMinutes;
+
                 // Group chunks into sessions (e.g. max 15 minutes or break > 1 min)
                 var sessions = new List<List<Models.RecordingChunkEntity>>();
                 var currentSession = new List<Models.RecordingChunkEntity>();
@@ -129,7 +133,8 @@ namespace DayflowSharp.Services
                         var gap = (chunk.StartTime - last.EndTime).TotalMinutes;
                         var sessionDuration = (last.EndTime - currentSession.First().StartTime).TotalMinutes;
 
-                        if (gap > 1.0 || sessionDuration >= 15.0)
+                        var overMax = maxSessionMinutes > 0 && sessionDuration >= maxSessionMinutes;
+                        if (gap > gapMinutes || overMax)
                         {
                             sessions.Add(currentSession);
                             currentSession = new List<Models.RecordingChunkEntity>();

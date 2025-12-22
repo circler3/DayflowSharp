@@ -5,6 +5,9 @@ namespace DayflowSharp.Models
     public class TimelineActivity
     {
         public string Path { get; set; } = string.Empty;
+        // For Journal display: when multiple adjacent activities are merged into one row,
+        // this holds the underlying paths that should be deleted together.
+        public string[]? MergedPaths { get; set; }
         public DateTime Start { get; set; }
         public DateTime End { get; set; }
         public string Title { get; set; } = string.Empty;

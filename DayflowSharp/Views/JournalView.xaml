@@ -2,9 +2,14 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="clr-namespace:DayflowSharp.ViewModels"
+    xmlns:converters="clr-namespace:DayflowSharp.Converters"
     xmlns:locator="clr-namespace:DayflowSharp"
     Height="Auto" Width="Auto"
     locator:ViewModelLocator.AutoWireViewModel="True">
+
+    <UserControl.Resources>
+        <converters:ActivityDurationTextConverter x:Key="ActivityDurationTextConverter"/>
+    </UserControl.Resources>
 
     <Grid Margin="12">
         <Grid.RowDefinitions>
@@ -70,6 +75,8 @@
                                     <Run Text="{Binding Start, StringFormat='{}{0:HH:mm}'}" FontWeight="Bold"/>
                                     <Run Text=" "/>
                                     <Run Text="{Binding CategoryName}" Foreground="Gray"/>
+                                    <Run Text=" "/>
+                                    <Run Text="{Binding Path=., Converter={StaticResource ActivityDurationTextConverter}}" Foreground="Gray"/>
                                 </TextBlock>
                                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
                                 <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" FontSize="11" Foreground="#666666" Margin="0,2,0,0"/>

@@ -28,6 +28,34 @@
             <sys:Int32>1440</sys:Int32>
         </x:Array>
 
+        <x:Array x:Key="SessionGapMinutesOptions" Type="sys:Int32">
+            <sys:Int32>1</sys:Int32>
+            <sys:Int32>2</sys:Int32>
+            <sys:Int32>5</sys:Int32>
+            <sys:Int32>10</sys:Int32>
+            <sys:Int32>15</sys:Int32>
+            <sys:Int32>30</sys:Int32>
+        </x:Array>
+
+        <x:Array x:Key="SummaryMergeGapMinutesOptions" Type="sys:Int32">
+            <sys:Int32>0</sys:Int32>
+            <sys:Int32>5</sys:Int32>
+            <sys:Int32>10</sys:Int32>
+            <sys:Int32>15</sys:Int32>
+            <sys:Int32>30</sys:Int32>
+            <sys:Int32>60</sys:Int32>
+        </x:Array>
+
+        <x:Array x:Key="SessionMaxMinutesOptions" Type="sys:Int32">
+            <sys:Int32>0</sys:Int32>
+            <sys:Int32>15</sys:Int32>
+            <sys:Int32>30</sys:Int32>
+            <sys:Int32>60</sys:Int32>
+            <sys:Int32>120</sys:Int32>
+            <sys:Int32>240</sys:Int32>
+            <sys:Int32>480</sys:Int32>
+        </x:Array>
+
         <Style TargetType="GroupBox">
             <Setter Property="Margin" Value="0,0,0,16"/>
             <Setter Property="Padding" Value="12"/>
@@ -190,6 +218,38 @@
                         <TextBlock Grid.Column="0" Text="memimg 分析帧数(1-3):"/>
                         <ComboBox Grid.Column="1" Width="80" ItemsSource="{StaticResource OneToThree}" SelectedItem="{Binding MemImgAnalysisFrameCount, Mode=TwoWay}"/>
                     </Grid>
+
+                    <Separator Margin="0,12,0,8"/>
+
+                    <TextBlock Text="Session / Activity 分割与合并" FontWeight="Bold" Margin="0,0,0,8"/>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Label"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="24"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Label"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0" Text="Session 断开间隔(分):" ToolTip="gap = 当前chunk.Start - 上一个chunk.End。gap 大于此值将断开 session。"/>
+                        <ComboBox Grid.Column="1" Width="80" ItemsSource="{StaticResource SessionGapMinutesOptions}" SelectedItem="{Binding SessionGapMinutes, Mode=TwoWay}"/>
+
+                        <TextBlock Grid.Column="3" Text="Session 最大时长(分):" ToolTip="0 表示不限时长。大于 0 时，超过该时长将强制切分 session。"/>
+                        <ComboBox Grid.Column="4" Width="80" ItemsSource="{StaticResource SessionMaxMinutesOptions}" SelectedItem="{Binding SessionMaxMinutes, Mode=TwoWay}"/>
+                    </Grid>
+
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Label"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0" Text="每日总结合并间隔(分):" ToolTip="用于每日总结里的任务时间分配统计。0 表示尽可能合并（不因间隔断开）。"/>
+                        <ComboBox Grid.Column="1" Width="80" ItemsSource="{StaticResource SummaryMergeGapMinutesOptions}" SelectedItem="{Binding SummaryMergeGapMinutes, Mode=TwoWay}"/>
+                    </Grid>
+
+                    <TextBlock Text="说明：Session 配置影响 AI 分析时如何把多个 chunk 分组成 session；每日总结合并间隔只影响时间分配统计，不会写回数据库。" FontSize="11" Foreground="#666666" Margin="0,6,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
             </GroupBox>
 

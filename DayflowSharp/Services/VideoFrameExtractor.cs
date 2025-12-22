@@ -7,6 +7,51 @@ namespace DayflowSharp.Services
 {
     public static class VideoFrameExtractor
     {
+        // Extract a single representative frame (middle) and return as JPEG bytes.
+        public static byte[]? ExtractKeyFrameJpegBytes(string videoPath)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath))
+                {
+                    Logger.Warn($"ExtractKeyFrameJpegBytes: video not found: {videoPath}");
+                    return null;
+                }
+
+                using var cap = new VideoCapture(videoPath);
+                if (!cap.IsOpened())
+                {
+                    Logger.Warn($"ExtractKeyFrameJpegBytes: failed to open video: {videoPath}");
+                    return null;
+                }
+
+                var totalFrames = (int)cap.FrameCount;
+                if (totalFrames <= 0)
+                {
+                    Logger.Warn($"ExtractKeyFrameJpegBytes: video has no frames: {videoPath}");
+                    return null;
+                }
+
+                var frameIdx = totalFrames / 2;
+                if (frameIdx < 0) frameIdx = 0;
+                if (frameIdx >= totalFrames) frameIdx = totalFrames - 1;
+
+                cap.Set(VideoCaptureProperties.PosFrames, frameIdx);
+                using var mat = new Mat();
+                if (!cap.Read(mat) || mat.Empty())
+                {
+                    return null;
+                }
+
+                return Cv2.ImEncode(".jpg", mat, out var bytes) ? bytes : null;
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("ExtractKeyFrameJpegBytes failed: " + ex.Message);
+                return null;
+            }
+        }
+
         // Extract evenly spaced frames and return as JPEG base64 strings
         public static List<string> ExtractFramesBase64(string videoPath, int numFrames = 3)
         {

@@ -48,6 +48,9 @@ namespace DayflowSharp.ViewModels
             DailySummaryModelName = _config.Analysis.DailySummaryModelName;
             AnalysisIntervalMinutes = _config.Analysis.AnalysisIntervalMinutes;
             ContextWindowMinutes = _config.Analysis.ContextWindowMinutes;
+            SessionGapMinutes = _config.Analysis.SessionGapMinutes;
+            SessionMaxMinutes = _config.Analysis.SessionMaxMinutes;
+            SummaryMergeGapMinutes = _config.Analysis.SummaryMergeGapMinutes;
             AutoCategorize = _config.Analysis.AutoCategorize;
             AutoDailySummary = _config.Analysis.AutoDailySummary;
             DailySummaryTime = _config.Analysis.DailySummaryTime;
@@ -95,6 +98,9 @@ namespace DayflowSharp.ViewModels
             DailySummaryModelName = _config.Analysis.DailySummaryModelName;
             AnalysisIntervalMinutes = _config.Analysis.AnalysisIntervalMinutes;
             ContextWindowMinutes = _config.Analysis.ContextWindowMinutes;
+            SessionGapMinutes = _config.Analysis.SessionGapMinutes;
+            SessionMaxMinutes = _config.Analysis.SessionMaxMinutes;
+            SummaryMergeGapMinutes = _config.Analysis.SummaryMergeGapMinutes;
             AutoCategorize = _config.Analysis.AutoCategorize;
             AutoDailySummary = _config.Analysis.AutoDailySummary;
             DailySummaryTime = _config.Analysis.DailySummaryTime;
@@ -151,6 +157,15 @@ namespace DayflowSharp.ViewModels
 
         [ObservableProperty]
         private int contextWindowMinutes;
+
+        [ObservableProperty]
+        private int sessionGapMinutes;
+
+        [ObservableProperty]
+        private int sessionMaxMinutes;
+
+        [ObservableProperty]
+        private int summaryMergeGapMinutes;
 
         [ObservableProperty]
         private bool autoCategorize;
@@ -218,6 +233,29 @@ namespace DayflowSharp.ViewModels
         {
             // Keep it simple: must be at least 1 minute.
             if (value < 1) return 1;
+            return value;
+        }
+
+        private static int ClampSessionGapMinutes(int value)
+        {
+            // Must be at least 1 minute.
+            if (value < 1) return 1;
+            return value;
+        }
+
+        private static int ClampSessionMaxMinutes(int value)
+        {
+            // 0 means unlimited.
+            if (value < 0) return 0;
+            if (value > 0 && value < 1) return 1;
+            return value;
+        }
+
+        private static int ClampSummaryMergeGapMinutes(int value)
+        {
+            // 0 means "merge as much as possible" for daily-summary task aggregation.
+            if (value < 0) return 0;
+            if (value > 0 && value < 1) return 1;
             return value;
         }
 
@@ -305,6 +343,9 @@ namespace DayflowSharp.ViewModels
                 DailySummaryModelName = this.DailySummaryModelName,
                 AnalysisIntervalMinutes = this.AnalysisIntervalMinutes,
                 ContextWindowMinutes = this.ContextWindowMinutes,
+                SessionGapMinutes = ClampSessionGapMinutes(this.SessionGapMinutes),
+                SessionMaxMinutes = ClampSessionMaxMinutes(this.SessionMaxMinutes),
+                SummaryMergeGapMinutes = ClampSummaryMergeGapMinutes(this.SummaryMergeGapMinutes),
                 AutoCategorize = this.AutoCategorize,
                 AutoDailySummary = this.AutoDailySummary,
                 DailySummaryTime = this.DailySummaryTime,

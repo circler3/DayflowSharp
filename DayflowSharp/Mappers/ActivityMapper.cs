@@ -12,6 +12,8 @@ namespace DayflowSharp.Mappers
         [MapProperty(nameof(TimelineActivityEntity.EndTime), nameof(TimelineActivity.End))]
         [MapProperty(nameof(TimelineActivityEntity.Category.Name), nameof(TimelineActivity.CategoryName))]
         [MapProperty(nameof(TimelineActivityEntity.Category.Color), nameof(TimelineActivity.CategoryColor))]
+        // Display-only properties
+        [MapperIgnoreTarget(nameof(TimelineActivity.MergedPaths))]
         // Ignore source properties that are not mapped
         [MapperIgnoreSource(nameof(TimelineActivityEntity.Id))]
         [MapperIgnoreSource(nameof(TimelineActivityEntity.CategoryId))]

@@ -90,6 +90,8 @@ namespace DayflowSharp.Services
             {
                 var nowUtc = DateTime.UtcNow;
 
+                var before = GetStats();
+
                 // 1) Time-based cleanup
                 if (maxKeepMinutes > 0)
                 {
@@ -106,6 +108,11 @@ namespace DayflowSharp.Services
                 {
                     // 0 means keep nothing
                     _entries.Clear();
+                    var cleared = before.Items;
+                    if (cleared > 0)
+                    {
+                        Logger.Info($"MemoryMediaStore.Cleanup cleared all: removedItems={cleared}, removedMB={(before.TotalBytes / 1024.0 / 1024.0):F1}");
+                    }
                     return;
                 }
 
@@ -116,6 +123,11 @@ namespace DayflowSharp.Services
                     if (maxMegabytes == 0)
                     {
                         _entries.Clear();
+                        var cleared = before.Items;
+                        if (cleared > 0)
+                        {
+                            Logger.Info($"MemoryMediaStore.Cleanup cleared all (maxMB=0): removedItems={cleared}, removedMB={(before.TotalBytes / 1024.0 / 1024.0):F1}");
+                        }
                     }
                     return;
                 }
@@ -133,6 +145,14 @@ namespace DayflowSharp.Services
                     {
                         totalBytes -= removed.TotalBytes;
                     }
+                }
+
+                var after = GetStats();
+                var removedItems = before.Items - after.Items;
+                var removedBytes = before.TotalBytes - after.TotalBytes;
+                if (removedItems > 0)
+                {
+                    Logger.Info($"MemoryMediaStore.Cleanup removedItems={removedItems}, removedMB={(removedBytes / 1024.0 / 1024.0):F1}, remainingItems={after.Items}, remainingMB={(after.TotalBytes / 1024.0 / 1024.0):F1}");
                 }
             }
             catch (Exception ex)

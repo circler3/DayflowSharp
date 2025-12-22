@@ -18,7 +18,6 @@ namespace DayflowSharp
         private RecordingHostService? _recording;
         private BackupService? _backup;
         private AnalysisSchedulerService? _analysis;
-        private InMemoryMediaServer? _mediaServer;
         private AppDatabase? _database;
         private DatabaseCheckpointService? _dbCheckpoint;
 
@@ -51,10 +50,6 @@ namespace DayflowSharp
             _recording = Services.GetRequiredService<RecordingHostService>();
             _backup = Services.GetRequiredService<BackupService>();
             _analysis = Services.GetRequiredService<AnalysisSchedulerService>();
-
-            // Start local in-memory media server (for mem:// playback)
-            _mediaServer = Services.GetRequiredService<InMemoryMediaServer>();
-            _mediaServer.Start();
 
             _recording.Start();
             _backup.Start();
@@ -108,7 +103,6 @@ namespace DayflowSharp
 
             try { _analysis?.Dispose(); } catch { }
             try { _recording?.Dispose(); } catch { }
-            try { _mediaServer?.Dispose(); } catch { }
             try { _dbCheckpoint?.Dispose(); } catch { }
             try { _database?.Dispose(); } catch { }
 
@@ -141,11 +135,6 @@ namespace DayflowSharp
 
             // In-memory media store + local server
             services.AddSingleton<Services.IMemoryMediaStore, Services.MemoryMediaStore>();
-            services.AddSingleton<Services.InMemoryMediaServer>();
-
-            // Register PlaybackService that uses IMessenger
-            services.AddSingleton<Services.PlaybackService>();
-            services.AddSingleton<Services.IPlaybackService>(sp => sp.GetRequiredService<Services.PlaybackService>());
 
             // Background services
             services.AddSingleton<RecordingHostService>();

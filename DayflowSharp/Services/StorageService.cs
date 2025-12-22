@@ -123,13 +123,6 @@ namespace DayflowSharp.Services
                 return _memory != null && _memory.Contains(id);
             }
 
-            // mem:// is for video playback; if present but store doesn't have MP4, treat as missing for chunk records
-            if (path.StartsWith("mem://", StringComparison.OrdinalIgnoreCase))
-            {
-                var id = path.Substring("mem://".Length);
-                return _memory != null && _memory.Contains(id);
-            }
-
             try { return File.Exists(path); }
             catch { return false; }
         }

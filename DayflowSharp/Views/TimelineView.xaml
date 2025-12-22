@@ -9,10 +9,8 @@
     locator:ViewModelLocator.AutoWireViewModel="True">
 
     <UserControl.Resources>
-        <conv:PathToUriConverter x:Key="PathToUri" />
-        <conv:MemImgPathToVisibilityConverter x:Key="MemImgVisibility" />
-        <conv:MemImgPathToImageSourceConverter x:Key="MemImgToImage" />
-        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+        <conv:PathToPreviewImageSourceConverter x:Key="PathToPreviewImage" />
+        <conv:PathToOpenFolderVisibilityConverter x:Key="PathToOpenFolderVisibility" />
 
         <DataTemplate DataType="{x:Type models:TimelineActivity}" x:Key="ActivityTemplate">
             <Border Margin="4,0,20,12" Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="6">
@@ -52,8 +50,9 @@
 
                         <!-- Row 3: Actions -->
                         <WrapPanel Grid.Row="3" Orientation="Horizontal">
-                            <Button Content="播放" Padding="10,4" Margin="0,0,8,4" Command="{Binding DataContext.PlayActivityCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                            <Button Content="打开文件夹" Padding="10,4" Margin="0,0,0,4" Command="{Binding DataContext.OpenActivityFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                            <Button Content="打开文件夹" Padding="10,4" Margin="0,0,0,4"
+                                    Command="{Binding DataContext.OpenActivityFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                    Visibility="{Binding Path, Converter={StaticResource PathToOpenFolderVisibility}}"/>
                         </WrapPanel>
                     </Grid>
                 </Grid>
@@ -134,30 +133,14 @@
                     </Grid.RowDefinitions>
                     <TextBlock Text="预览" FontWeight="Bold" Margin="4"/>
 
-                    <MediaElement x:Name="PreviewPlayer"
-                                 Grid.Row="1"
-                                 LoadedBehavior="Manual"
-                                 UnloadedBehavior="Stop"
-                                 Stretch="Uniform"
-                                 MinHeight="160"
-                                 MediaOpened="PreviewPlayer_MediaOpened"
-                                 Source="{Binding SelectedActivity.Path, Converter={StaticResource PathToUri}}"
-                                 Visibility="{Binding SelectedActivity.Path, Converter={StaticResource MemImgVisibility}, ConverterParameter=invert}" />
-
                     <Image Grid.Row="1"
                            Stretch="Uniform"
                            MinHeight="160"
-                           Source="{Binding SelectedActivity.Path, Converter={StaticResource MemImgToImage}}"
-                              Visibility="{Binding SelectedActivity.Path, Converter={StaticResource MemImgVisibility}}"/>
+                           Source="{Binding SelectedActivity.Path, Converter={StaticResource PathToPreviewImage}}" />
 
-                    <StackPanel Grid.Row="2" Orientation="Vertical" Margin="0,8,0,0"
-                                Visibility="{Binding SelectedActivity.Path, Converter={StaticResource MemImgVisibility}, ConverterParameter=invert}">
-                        <Slider x:Name="PreviewSlider" Minimum="0" Maximum="1" ValueChanged="PreviewSlider_ValueChanged"/>
-                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <Button Content="播放" Command="{Binding PreviewPlayCommand}" Padding="8,4"/>
-                            <Button Content="停止" Command="{Binding PreviewStopCommand}" Margin="8,0,0,0" Padding="8,4"/>
-                            <Button Content="打开文件夹" Margin="12,0,0,0" Command="{Binding OpenActivityFolderCommand}" CommandParameter="{Binding SelectedActivity}" Padding="8,4"/>
-                        </StackPanel>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button Content="打开文件夹" Command="{Binding OpenActivityFolderCommand}" CommandParameter="{Binding SelectedActivity}" Padding="8,4"
+                                Visibility="{Binding SelectedActivity.Path, Converter={StaticResource PathToOpenFolderVisibility}}"/>
                     </StackPanel>
                 </Grid>
             </Border>

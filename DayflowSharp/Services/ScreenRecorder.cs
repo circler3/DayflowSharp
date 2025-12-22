@@ -98,6 +98,7 @@ namespace DayflowSharp.Services
                             {
                                 chunkStart = DateTime.UtcNow;
                                 chunkStarted = true;
+                                Logger.Info($"Started new memimg chunk: start={chunkStart:O}");
                             }
 
                             var elapsedMem = (DateTime.UtcNow - chunkStart).TotalSeconds;
@@ -142,6 +143,7 @@ namespace DayflowSharp.Services
                                 var endTime = DateTime.UtcNow;
                                 if (_isIdle())
                                 {
+                                    Logger.Info($"Skipped idle memimg chunk: start={chunkStart:O}, end={endTime:O}");
                                     firstFrameJpeg = null;
                                     middleFrameJpeg = null;
                                     lastFrameJpeg = null;
@@ -179,6 +181,11 @@ namespace DayflowSharp.Services
                                         {
                                             var id = _memory.AddFrames(frames.ToArray(), chunkStart, endTime);
                                             OnChunkSaved?.Invoke($"memimg://{id}", chunkStart, endTime);
+                                            Logger.Info($"Chunk saved (memimg): memimg://{id}, frames={frames.Count}, start={chunkStart:O}, end={endTime:O}");
+                                        }
+                                        else
+                                        {
+                                            Logger.Warn($"Memimg chunk had no frames; skipped. start={chunkStart:O}, end={endTime:O}");
                                         }
                                     }
 
@@ -272,9 +279,15 @@ namespace DayflowSharp.Services
 
                         if (frames.Count > 0)
                         {
-                            var id = _memory.AddFrames(frames.ToArray(), chunkStart, DateTime.UtcNow);
-                            OnChunkSaved?.Invoke($"memimg://{id}", chunkStart, DateTime.UtcNow);
+                            var endTime = DateTime.UtcNow;
+                            var id = _memory.AddFrames(frames.ToArray(), chunkStart, endTime);
+                            OnChunkSaved?.Invoke($"memimg://{id}", chunkStart, endTime);
+                            Logger.Info($"Chunk saved on stop (memimg): memimg://{id}, frames={frames.Count}, start={chunkStart:O}, end={endTime:O}");
                         }
+                    }
+                    else if (chunkStarted)
+                    {
+                        Logger.Info($"Skipped memimg chunk on stop: duration={duration:F1}s, idle={_isIdle()}.");
                     }
                 }
                 else

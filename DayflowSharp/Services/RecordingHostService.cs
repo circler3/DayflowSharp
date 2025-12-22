@@ -42,7 +42,26 @@ namespace DayflowSharp.Services
             StopRecorder();
             StartRecorder();
 
-            _messenger.Send(new DashboardRefreshMessage());
+            SendDashboardRefresh();
+        }
+
+        private void SendDashboardRefresh()
+        {
+            try
+            {
+                var dispatcher = System.Windows.Application.Current?.Dispatcher;
+                if (dispatcher != null && !dispatcher.CheckAccess())
+                {
+                    dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        try { _messenger.Send(new DashboardRefreshMessage()); } catch { }
+                    }));
+                    return;
+                }
+
+                _messenger.Send(new DashboardRefreshMessage());
+            }
+            catch { }
         }
 
         private void StartRecorder()
@@ -67,7 +86,7 @@ namespace DayflowSharp.Services
                 storeFramesInMemory: _config.Data.StoreRecordingsInMemory,
                 memImgRepresentativeFrameCount: _config.Data.MemImgRepresentativeFrameCount);
             _recorder.OnChunkSaved = (path, start, end) => _storage.SaveChunkRecord(path, start, end);
-            _recorder.OnIdleDeleted = _ => _messenger.Send(new DashboardRefreshMessage());
+            _recorder.OnIdleDeleted = _ => SendDashboardRefresh();
             _recorder.Start();
 
             // Start periodic cleanup hourly
