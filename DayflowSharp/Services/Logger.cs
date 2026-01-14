@@ -13,7 +13,9 @@ namespace DayflowSharp.Services
 
         public static void Log(string level, string message)
         {
-            var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{level}] {message}";
+            // Use local time for log line prefix to match the rest of the app's user-facing time convention.
+            // K adds a timezone designator (e.g. +08:00), making the timezone explicit.
+            var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ssK} [{level}] {message}";
             lock (_lock)
             {
                 _lines.Add(line);

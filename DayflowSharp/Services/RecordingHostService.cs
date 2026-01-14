@@ -97,7 +97,7 @@ namespace DayflowSharp.Services
                 if (_config.Data.StoreRecordingsInMemory)
                 {
                     _memory.Cleanup(_config.Data.TempMaxKeepMinutes, _config.Data.TempMaxMegabytes);
-                    _storage.PruneMissingRecordings();
+                    _storage.PruneMissingRecordings(_config.Recording.RetentionDays);
                 }
                 else
                 {

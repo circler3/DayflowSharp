@@ -17,6 +17,30 @@ namespace DayflowSharp.Models
         [ForeignKey("CategoryId")]
         public virtual TimelineCategoryEntity? Category { get; set; }
 
+        [NotMapped]
+        public string CategoryNameSafe => Category?.Name ?? string.Empty;
+
+        [NotMapped]
+        public string CategoryColorSafe => Category?.Color ?? string.Empty;
+
+        [NotMapped]
+        public string TimelapsePathSafe => TimelapsePath ?? string.Empty;
+
+        [NotMapped]
+        public string SummarySafe => Summary ?? string.Empty;
+
+        [NotMapped]
+        public string TagsSafe => Tags ?? string.Empty;
+
+        [NotMapped]
+        public int ProductivityScoreSafe => ProductivityScore ?? 0;
+
+        [NotMapped]
+        public string ProjectNameSafe => ProjectName ?? string.Empty;
+
+        [NotMapped]
+        public string AppNamesSafe => AppNames ?? string.Empty;
+
         public string? TimelapsePath { get; set; }
         
         // New structured data fields

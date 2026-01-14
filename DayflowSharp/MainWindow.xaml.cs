@@ -3,6 +3,7 @@ using System;
 using System.Drawing;
 using System.Windows;
 using System.Windows.Forms;
+using DayflowSharp.ViewModels;
 
 namespace DayflowSharp
 {
@@ -100,6 +101,36 @@ namespace DayflowSharp
                 System.Windows.Application.Current.Shutdown();
             });
             _trayIcon.ContextMenuStrip = contextMenu;
+        }
+
+        private void MainTabControl_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            // Only handle the TabControl's own selection changes (avoid bubbling from inner controls).
+            if (!ReferenceEquals(e.Source, sender)) return;
+
+            if (sender is not System.Windows.Controls.TabControl tab) return;
+            if (tab.SelectedItem is not System.Windows.Controls.TabItem selected) return;
+
+            // When switching to Timeline / Journal, auto-refresh if the selected date is today.
+            if (selected.Content == TimelineViewControl && TimelineViewControl?.DataContext is TimelineViewModel tvm)
+            {
+                if (tvm.SelectedDate.Date == DateTime.Today)
+                {
+                    if (tvm.LoadForDateCommand.CanExecute(tvm.SelectedDate))
+                        tvm.LoadForDateCommand.Execute(tvm.SelectedDate);
+                }
+                return;
+            }
+
+            if (selected.Content == JournalViewControl && JournalViewControl?.DataContext is JournalViewModel jvm)
+            {
+                if (jvm.SelectedDate.Date == DateTime.Today)
+                {
+                    if (jvm.LoadForDateCommand.CanExecute(jvm.SelectedDate))
+                        jvm.LoadForDateCommand.Execute(jvm.SelectedDate);
+                }
+                return;
+            }
         }
     
     }

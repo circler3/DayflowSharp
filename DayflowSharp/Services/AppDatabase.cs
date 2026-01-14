@@ -58,7 +58,7 @@ namespace DayflowSharp.Services
             }
             catch (Exception ex)
             {
-                Logger.Warn($"AppDatabase: failed to load disk DB into memory: {ex.Message}");
+                Logger.Warn($"AppDatabase: failed to load disk DB into memory: {ex}");
             }
 
             // 3) Ensure schema exists in memory.
@@ -93,7 +93,7 @@ namespace DayflowSharp.Services
                 }
                 catch (Exception ex)
                 {
-                    Logger.Warn($"AppDatabase.CheckpointToDisk failed: {ex.Message}");
+                    Logger.Warn($"AppDatabase.CheckpointToDisk failed: {ex}");
                 }
             }
         }
@@ -117,7 +117,7 @@ namespace DayflowSharp.Services
                 }
                 catch (Exception ex)
                 {
-                    Logger.Warn($"AppDatabase.ReloadFromDisk failed: {ex.Message}");
+                    Logger.Warn($"AppDatabase.ReloadFromDisk failed: {ex}");
                 }
             }
         }
@@ -135,7 +135,7 @@ namespace DayflowSharp.Services
             }
             catch (Exception ex)
             {
-                Logger.Warn($"AppDatabase.EnsureCreated failed: {ex.Message}");
+                Logger.Warn($"AppDatabase.EnsureCreated failed: {ex}");
             }
         }
 

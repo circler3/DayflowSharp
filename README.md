@@ -7,6 +7,7 @@ All the pictures will be stored and processed **locally** if you have a local LL
 
 ## Prerequisites
 - .NET 8 SDK
+- Windows 10/11
 - Ollama (for local LLMs) or access to remote LLMs
 - A compatible LLM model with vision support (e.g., qwen3-vl, etc.)
 
@@ -26,6 +27,7 @@ dotnet run
 - Some LLMs may not support image input or only support single image input, please make sure your LLM supports it.
 - some LLMs(especially with tiny parameters) may perform poor on activity analysis, please choose a larger model if needed.
 - There are still some bugs, feel free to open issues or PRs.
+- The project runs analysis frequently. Please pay attention to your token consumption if you use online LLM service.
 
 ## License
 This project is licensed under the MIT License.

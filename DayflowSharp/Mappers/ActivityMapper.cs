@@ -7,11 +7,17 @@ namespace DayflowSharp.Mappers
     [Mapper]
     public partial class ActivityMapper
     {
-        [MapProperty(nameof(TimelineActivityEntity.TimelapsePath), nameof(TimelineActivity.Path))]
+        [MapProperty(nameof(TimelineActivityEntity.TimelapsePathSafe), nameof(TimelineActivity.Path))]
         [MapProperty(nameof(TimelineActivityEntity.StartTime), nameof(TimelineActivity.Start))]
         [MapProperty(nameof(TimelineActivityEntity.EndTime), nameof(TimelineActivity.End))]
-        [MapProperty(nameof(TimelineActivityEntity.Category.Name), nameof(TimelineActivity.CategoryName))]
-        [MapProperty(nameof(TimelineActivityEntity.Category.Color), nameof(TimelineActivity.CategoryColor))]
+        [MapProperty(nameof(TimelineActivityEntity.CategoryNameSafe), nameof(TimelineActivity.Category))]
+        [MapProperty(nameof(TimelineActivityEntity.CategoryNameSafe), nameof(TimelineActivity.CategoryName))]
+        [MapProperty(nameof(TimelineActivityEntity.CategoryColorSafe), nameof(TimelineActivity.CategoryColor))]
+        [MapProperty(nameof(TimelineActivityEntity.SummarySafe), nameof(TimelineActivity.Summary))]
+        [MapProperty(nameof(TimelineActivityEntity.TagsSafe), nameof(TimelineActivity.Tags))]
+        [MapProperty(nameof(TimelineActivityEntity.ProductivityScoreSafe), nameof(TimelineActivity.ProductivityScore))]
+        [MapProperty(nameof(TimelineActivityEntity.ProjectNameSafe), nameof(TimelineActivity.ProjectName))]
+        [MapProperty(nameof(TimelineActivityEntity.AppNamesSafe), nameof(TimelineActivity.AppNames))]
         // Display-only properties
         [MapperIgnoreTarget(nameof(TimelineActivity.MergedPaths))]
         // Ignore source properties that are not mapped
@@ -19,6 +25,14 @@ namespace DayflowSharp.Mappers
         [MapperIgnoreSource(nameof(TimelineActivityEntity.CategoryId))]
         [MapperIgnoreSource(nameof(TimelineActivityEntity.CreatedAt))]
         [MapperIgnoreSource(nameof(TimelineActivityEntity.UpdatedAt))]
+        // Mapped via *Safe computed properties
+        [MapperIgnoreSource(nameof(TimelineActivityEntity.TimelapsePath))]
+        [MapperIgnoreSource(nameof(TimelineActivityEntity.Summary))]
+        [MapperIgnoreSource(nameof(TimelineActivityEntity.Tags))]
+        [MapperIgnoreSource(nameof(TimelineActivityEntity.ProductivityScore))]
+        [MapperIgnoreSource(nameof(TimelineActivityEntity.ProjectName))]
+        [MapperIgnoreSource(nameof(TimelineActivityEntity.AppNames))]
+        [MapperIgnoreSource(nameof(TimelineActivityEntity.Category))]
         public partial TimelineActivity EntityToModel(TimelineActivityEntity entity);
 
         public partial IEnumerable<TimelineActivity> EntityListToModelList(IEnumerable<TimelineActivityEntity> entities);

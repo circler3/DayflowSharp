@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace DayflowSharp.Services.AI
 {
@@ -16,7 +17,7 @@ namespace DayflowSharp.Services.AI
             _baseUrl = baseUrl.TrimEnd('/');
         }
 
-        public async Task<string> GenerateTextAsync(string prompt, string model, int timeoutSeconds, IEnumerable<string>? imagesBase64 = null)
+        public async Task<string> GenerateTextAsync(string prompt, string model, int timeoutSeconds, IEnumerable<string>? imagesBase64 = null, CancellationToken cancellationToken = default)
         {
             // Create new client per request to avoid concurrency issues with Timeout property
             using var client = new HttpClient();
@@ -34,9 +35,9 @@ namespace DayflowSharp.Services.AI
                 payload["images"] = imagesBase64.ToArray();
             }
 
-            var resp = await client.PostAsJsonAsync($"{_baseUrl}/api/generate", payload);
+            var resp = await client.PostAsJsonAsync($"{_baseUrl}/api/generate", payload, cancellationToken);
             resp.EnsureSuccessStatusCode();
-            var json = await resp.Content.ReadAsStringAsync();
+            var json = await resp.Content.ReadAsStringAsync(cancellationToken);
 
             try
             {

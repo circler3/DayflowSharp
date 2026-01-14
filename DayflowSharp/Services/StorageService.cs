@@ -127,66 +127,37 @@ namespace DayflowSharp.Services
             catch { return false; }
         }
 
-        public void PruneMissingRecordings()
+        public void PruneMissingRecordings(int retentionDays)
         {
+            // 只按时间窗口清理，无需检查文件是否存在
             try
             {
+                var expireDate = DateTime.Today.AddDays(-retentionDays);
                 using var db = _database.CreateDbContext();
 
-                var chunks = db.RecordingChunks.Select(r => new { r.Id, r.FilePath }).ToList();
-                var missingChunkIds = chunks
-                    .Where(x => !IsChunkPathAvailable(x.FilePath))
-                    .Select(x => x.Id)
-                    .ToList();
-
-                if (missingChunkIds.Count > 0)
+                // 删除过期 chunk 记录
+                var expiredChunks = db.RecordingChunks.Where(r => r.StartTime < expireDate).ToList();
+                if (expiredChunks.Count > 0)
                 {
-                    var toRemove = db.RecordingChunks.Where(r => missingChunkIds.Contains(r.Id)).ToList();
-                    if (toRemove.Count > 0) db.RecordingChunks.RemoveRange(toRemove);
+                    db.RecordingChunks.RemoveRange(expiredChunks);
                 }
 
-                // Activities are linked by TimelapsePath (string). Remove those whose underlying media is gone.
-                // For missing media: keep analyzed activity rows (title/summary/etc) but clear TimelapsePath.
-                // This way, reboot/shutdown can lose RAM media without losing analysis results.
-                var missingActs = db.TimelineActivities
-                    .Where(a => !string.IsNullOrWhiteSpace(a.TimelapsePath) && !IsChunkPathAvailable(a.TimelapsePath!))
-                    .ToList();
-
-                int changedActivities = 0;
-                if (missingActs.Count > 0)
+                // 清空过期 activity 的 TimelapsePath
+                var expiredActs = db.TimelineActivities.Where(a => a.StartTime < expireDate && !string.IsNullOrWhiteSpace(a.TimelapsePath)).ToList();
+                foreach (var a in expiredActs)
                 {
-                    foreach (var a in missingActs)
-                    {
-                        var hasAnalysis =
-                            !string.IsNullOrWhiteSpace(a.Title) ||
-                            !string.IsNullOrWhiteSpace(a.Summary) ||
-                            !string.IsNullOrWhiteSpace(a.Tags) ||
-                            a.ProductivityScore != null ||
-                            !string.IsNullOrWhiteSpace(a.ProjectName) ||
-                            !string.IsNullOrWhiteSpace(a.AppNames) ||
-                            a.CategoryId != null;
-
-                        if (hasAnalysis)
-                        {
-                            a.TimelapsePath = null;
-                            a.UpdatedAt = DateTime.UtcNow;
-                            changedActivities++;
-                        }
-                        else
-                        {
-                            db.TimelineActivities.Remove(a);
-                        }
-                    }
+                    a.TimelapsePath = null;
+                    a.UpdatedAt = DateTime.UtcNow;
                 }
 
-                if (missingChunkIds.Count > 0 || changedActivities > 0 || missingActs.Any(a => db.Entry(a).State == EntityState.Deleted))
+                if (expiredChunks.Count > 0 || expiredActs.Count > 0)
                 {
                     db.SaveChanges();
                 }
             }
             catch (Exception ex)
             {
-                Logger.Warn($"PruneMissingRecordings failed: {ex.Message}");
+                Logger.Warn($"PruneMissingRecordings failed: {ex}");
             }
         }
 
@@ -209,7 +180,10 @@ namespace DayflowSharp.Services
 
         public void CleanupOldRecordings(int retentionDays, string chunksBaseDir)
         {
-            // Delete chunk folders older than retention (same as before)
+            // 1. 计算过期截止时间
+            var expireDate = DateTime.Today.AddDays(-retentionDays);
+
+            // 2. 删除过期 chunk 文件夹及其所有文件
             try
             {
                 if (Directory.Exists(chunksBaseDir))
@@ -219,7 +193,7 @@ namespace DayflowSharp.Services
                         var name = Path.GetFileName(dir);
                         if (DateTime.TryParseExact(name, "yyyyMMdd", null, System.Globalization.DateTimeStyles.None, out var folderDate))
                         {
-                            if ((DateTime.Today - folderDate.Date).TotalDays > retentionDays)
+                            if (folderDate < expireDate)
                             {
                                 try { Directory.Delete(dir, true); } catch { }
                             }
@@ -229,14 +203,28 @@ namespace DayflowSharp.Services
             }
             catch { }
 
-            // Prune DB records whose files no longer exist
+            // 3. 删除 DB 里所有过期 chunk 记录，并清空该时段 activity 的 TimelapsePath
             try
             {
                 using var db = _database.CreateDbContext();
-                var toDelete = db.RecordingChunks.Where(r => !IsChunkPathAvailable(r.FilePath)).ToList();
-                if (toDelete.Any())
+
+                // 删除过期 chunk 记录
+                var expiredChunks = db.RecordingChunks.Where(r => r.StartTime < expireDate).ToList();
+                if (expiredChunks.Count > 0)
                 {
-                    db.RecordingChunks.RemoveRange(toDelete);
+                    db.RecordingChunks.RemoveRange(expiredChunks);
+                }
+
+                // 清空该时段 activity 的 TimelapsePath
+                var expiredActs = db.TimelineActivities.Where(a => a.StartTime < expireDate && !string.IsNullOrWhiteSpace(a.TimelapsePath)).ToList();
+                foreach (var a in expiredActs)
+                {
+                    a.TimelapsePath = null;
+                    a.UpdatedAt = DateTime.UtcNow;
+                }
+
+                if (expiredChunks.Count > 0 || expiredActs.Count > 0)
+                {
                     db.SaveChanges();
                 }
             }
@@ -454,28 +442,36 @@ namespace DayflowSharp.Services
 
             // Get all chunks for the day
             var chunks = db.RecordingChunks
+                .AsNoTracking()
                 .Where(r => r.StartTime >= dayStart && r.StartTime < dayEnd)
                 .OrderBy(r => r.StartTime)
                 .ToList();
 
             // Get all existing activities
-            var activities = db.TimelineActivities
+            var activityRanges = db.TimelineActivities
+                .AsNoTracking()
                 .Where(a => a.StartTime >= dayStart && a.StartTime < dayEnd)
+                .OrderBy(a => a.StartTime)
+                .Select(a => new { a.StartTime, a.EndTime })
                 .ToList();
 
-            // Filter out chunks that are already covered by an activity
-            // A chunk is covered if its StartTime is within an activity's range
-            var unanalyzed = new List<RecordingChunkEntity>();
-            foreach (var chunk in chunks)
+            // Filter out chunks already covered by an activity (two-pointer sweep; both lists are ordered)
+            var result = new List<RecordingChunkEntity>(chunks.Count);
+            int j = 0;
+            for (int i = 0; i < chunks.Count; i++)
             {
-                bool covered = activities.Any(a => chunk.StartTime >= a.StartTime && chunk.StartTime < a.EndTime);
-                if (!covered)
+                var t = chunks[i].StartTime;
+
+                while (j < activityRanges.Count && activityRanges[j].EndTime <= t)
                 {
-                    unanalyzed.Add(chunk);
+                    j++;
                 }
+
+                var covered = j < activityRanges.Count && t >= activityRanges[j].StartTime && t < activityRanges[j].EndTime;
+                if (!covered) result.Add(chunks[i]);
             }
 
-            return unanalyzed;
+            return result;
         }
 
         public void DeleteActivity(string timelapsePath)
@@ -520,6 +516,7 @@ namespace DayflowSharp.Services
             var dayEnd = date.Date.AddDays(1);
 
             var entities = db.TimelineActivities
+                .AsNoTracking()
                 .Include(a => a.Category)
                 .Where(a => a.StartTime >= dayStart && a.StartTime < dayEnd)
                 .OrderBy(a => a.StartTime)
@@ -532,6 +529,7 @@ namespace DayflowSharp.Services
         {
             using var db = _database.CreateDbContext();
             var entities = db.TimelineActivities
+                .AsNoTracking()
                 .Include(a => a.Category)
                 .Where(a => a.StartTime >= start && a.StartTime < end)
                 .OrderBy(a => a.StartTime)
@@ -543,7 +541,7 @@ namespace DayflowSharp.Services
         public DailySummaryEntity? GetDailySummary(DateTime date)
         {
             using var db = _database.CreateDbContext();
-            return db.DailySummaries.FirstOrDefault(d => d.Date == date.Date);
+            return db.DailySummaries.AsNoTracking().FirstOrDefault(d => d.Date == date.Date);
         }
 
         // Insert or update a daily summary record for the specified date

@@ -84,7 +84,7 @@ namespace DayflowSharp.Services.AI
             }
         }
 
-        public static string GetSingleActivityPrompt(string start, string end, string durationSecondsOrMinutes, string context = null)
+        public static string GetSingleActivityPrompt(string start, string end, string durationSecondsOrMinutes, string? context = null)
         {
             var ctx = string.IsNullOrWhiteSpace(context) ? string.Empty : "\n上下文: " + context;
             return $"请为这段屏幕记录片段生成一个分析结果。片段信息如下：\n开始: {start}\n结束: {end}\n时长: {durationSecondsOrMinutes}{ctx}\n\n请返回一个 JSON 对象，包含 title, summary, category 字段。";
@@ -103,7 +103,7 @@ namespace DayflowSharp.Services.AI
 - 主要成就和完成的任务（按项目或主题归类，而非按时间流水账）
 - 对效率的简短评价和建议
 
-请使用客观、务实的语气。
+请使用客观、正式的语气进行描述。
 
 活动清单:
 {activitiesList}";

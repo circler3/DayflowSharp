@@ -6,7 +6,7 @@
         Title="DayflowSharp" Height="Auto" Width="Auto"
         Icon="/Assets/App.ico">
     <Grid>
-        <TabControl>
+        <TabControl x:Name="MainTabControl" SelectionChanged="MainTabControl_SelectionChanged">
             <TabItem Header="仪表盘">
                 <views:DashboardView x:Name="DashboardViewControl" />
             </TabItem>

@@ -15,6 +15,7 @@ namespace DayflowSharp.Services
 
         private STimer? _analysisTimer;
         private DateTime? _lastAnalysisRun;
+        private DateTime? _lastDailySummaryRunDate;
 
         private readonly SemaphoreSlim _runGate = new(1, 1);
         private CancellationTokenSource? _cts;
@@ -58,7 +59,7 @@ namespace DayflowSharp.Services
                 }
                 catch (Exception ex)
                 {
-                    Logger.Error("Analysis timer error: " + ex.Message);
+                    Logger.Error("Analysis timer error: " + ex);
                 }
                 finally
                 {
@@ -69,20 +70,27 @@ namespace DayflowSharp.Services
 
         private async Task TickAsync(CancellationToken cancellationToken)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            if (cancellationToken.IsCancellationRequested) return;
 
             var cfg = SafeLoadConfig();
             if (cfg.Analysis == null) return;
 
-            var interval = cfg.Analysis.AnalysisIntervalMinutes;
-            if (interval <= 0) return;
-
             var now = DateTime.Now;
-            if (_lastAnalysisRun != null && (now - _lastAnalysisRun.Value).TotalMinutes < interval) return;
 
-            Logger.Info($"Scheduled analysis triggered at {now:yyyy-MM-dd HH:mm:ss}");
-            await GenerateAndSaveAnalysisAsync(cancellationToken).ConfigureAwait(false);
-            _lastAnalysisRun = DateTime.Now;
+            // 1. Regular Activity Analysis
+            var interval = cfg.Analysis.AnalysisIntervalMinutes;
+            if (interval > 0)
+            {
+                if (_lastAnalysisRun == null || (now - _lastAnalysisRun.Value).TotalMinutes >= interval)
+                {
+                    Logger.Info($"Scheduled analysis triggered at {now:yyyy-MM-dd HH:mm:ss}");
+                    await GenerateAndSaveAnalysisAsync(cfg, cancellationToken).ConfigureAwait(false);
+                    _lastAnalysisRun = DateTime.Now;
+                }
+            }
+
+            // 2. Daily Summary Check
+            await CheckAndRunDailySummaryAsync(cfg, cancellationToken).ConfigureAwait(false);
         }
 
         private static Config SafeLoadConfig()
@@ -91,11 +99,11 @@ namespace DayflowSharp.Services
             catch { return new Config(); }
         }
 
-        private async Task GenerateAndSaveAnalysisAsync(CancellationToken cancellationToken)
+        private async Task GenerateAndSaveAnalysisAsync(Config cfg, CancellationToken cancellationToken)
         {
             try
             {
-            cancellationToken.ThrowIfCancellationRequested();
+                if (cancellationToken.IsCancellationRequested) return;
 
                 var date = DateTime.Today;
                 var unanalyzedChunks = _storage.GetUnanalyzedChunks(date);
@@ -103,9 +111,8 @@ namespace DayflowSharp.Services
 
                 if (!unanalyzedChunks.Any()) return;
 
-            cancellationToken.ThrowIfCancellationRequested();
+                if (cancellationToken.IsCancellationRequested) return;
 
-                var cfg = SafeLoadConfig();
                 var providerName = cfg.Analysis.Provider;
                 var provider = Services.AI.ProviderFactory.Create(providerName);
                 var model = cfg.Analysis.ModelName;
@@ -148,8 +155,8 @@ namespace DayflowSharp.Services
 
                 foreach (var session in sessions)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    await AnalyzeSessionAsync(session, provider, model, timeout, representativeFrameCount, analysisFrameCount);
+                    if (cancellationToken.IsCancellationRequested) return;
+                    await AnalyzeSessionAsync(session, provider, model, timeout, representativeFrameCount, analysisFrameCount, cancellationToken).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)
@@ -158,7 +165,7 @@ namespace DayflowSharp.Services
             }
             catch (Exception ex)
             {
-                Logger.Error($"[Scheduled Analysis] Error: {ex.Message}");
+                Logger.Error($"[Scheduled Analysis] Error: {ex}");
             }
         }
 
@@ -168,10 +175,13 @@ namespace DayflowSharp.Services
             string model,
             int timeout,
             int representativeFrameCount,
-            int analysisFrameCount)
+            int analysisFrameCount,
+            CancellationToken cancellationToken)
         {
             try
             {
+                if (cancellationToken.IsCancellationRequested) return;
+
                 var firstChunk = session.First();
                 var lastChunk = session.Last();
                 var startTime = firstChunk.StartTime;
@@ -190,26 +200,43 @@ namespace DayflowSharp.Services
                     selectedChunks.Add(session.Last());
                 }
 
-                var imagesBase64 = new List<string>();
-                foreach (var chunk in selectedChunks)
+                // Treat analysisFrameCount as a total per-session budget.
+                // (Previously it was effectively per selected chunk, resulting in up to 3 chunks * 3 frames = 9.)
+                var totalFrameBudget = ClampMinMax(analysisFrameCount, 1, 3);
+                var perChunkBudget = new int[selectedChunks.Count];
+                for (int i = 0; i < totalFrameBudget; i++)
                 {
+                    perChunkBudget[i % perChunkBudget.Length]++;
+                }
+
+                var imagesBase64 = new List<string>();
+                for (int chunkIndex = 0; chunkIndex < selectedChunks.Count; chunkIndex++)
+                {
+                    var chunk = selectedChunks[chunkIndex];
+                    var chunkBudget = perChunkBudget[chunkIndex];
+
+                    if (cancellationToken.IsCancellationRequested) return;
+                    if (chunkBudget <= 0) continue;
+
                     if (chunk.FilePath.StartsWith("memimg://", StringComparison.OrdinalIgnoreCase))
                     {
                         var id = chunk.FilePath.Substring("memimg://".Length);
                         if (_memory != null && _memory.TryGetJpegFrames(id, out var jpegs) && jpegs.Length > 0)
                         {
-                            AddSelectedFrames(imagesBase64, jpegs, analysisFrameCount);
+                            AddSelectedFrames(imagesBase64, jpegs, chunkBudget, cancellationToken);
                         }
                         continue;
                     }
 
+                        if (cancellationToken.IsCancellationRequested) return;
                     var rep = ClampMinMax(representativeFrameCount, 1, 3);
                     var extracted = VideoFrameExtractor.ExtractFramesBase64(chunk.FilePath, rep);
                     if (extracted.Count > 0)
                     {
-                        var selected = SelectIndices(extracted.Count, ClampMinMax(analysisFrameCount, 1, 3));
+                        var selected = SelectIndices(extracted.Count, ClampMinMax(chunkBudget, 1, 3));
                         foreach (var idx in selected)
                         {
+                                if (cancellationToken.IsCancellationRequested) return;
                             if (idx >= 0 && idx < extracted.Count)
                                 imagesBase64.Add(extracted[idx]);
                         }
@@ -225,12 +252,12 @@ namespace DayflowSharp.Services
                 sb.AppendLine($"上下文: {firstChunk.FilePath} (等 {session.Count} 个片段)");
 
                 var prompt = sb.ToString();
-                Logger.Info($"[Scheduled Analysis] Analyzing session {startTime:HH:mm}-{endTime:HH:mm} ({session.Count} chunks, {imagesBase64.Count} frames)");
+                Logger.Info($"[Scheduled Analysis] Analyzing session {startTime:HH:mm}-{endTime:HH:mm} ({session.Count} chunks, {imagesBase64.Count}/{totalFrameBudget} frames)");
 
-                var result = await provider.GenerateTextAsync(prompt, model, timeout, imagesBase64);
+                var result = await provider.GenerateTextAsync(prompt, model, timeout, imagesBase64, cancellationToken).ConfigureAwait(false);
                 if (string.IsNullOrWhiteSpace(result))
                 {
-                    Logger.Warn($"[Scheduled Analysis] Empty result for session {startTime}");
+                    Logger.Warn($"[Scheduled Analysis] Empty result for session {startTime} (model '{model}', frames {imagesBase64.Count}/{totalFrameBudget})");
                     return;
                 }
 
@@ -312,12 +339,15 @@ namespace DayflowSharp.Services
             return new[] { 0, count / 2, count - 1 }.Distinct().ToArray();
         }
 
-        private static void AddSelectedFrames(List<string> target, byte[][] frames, int analysisFrameCount)
+        private static void AddSelectedFrames(List<string> target, byte[][] frames, int takeCount, CancellationToken cancellationToken)
         {
-            var take = ClampMinMax(analysisFrameCount, 1, 3);
+            if (takeCount <= 0) return;
+
+            var take = ClampMinMax(takeCount, 1, 3);
             var indices = SelectIndices(frames.Length, take);
             foreach (var idx in indices)
             {
+                if (cancellationToken.IsCancellationRequested) return;
                 if (idx < 0 || idx >= frames.Length) continue;
                 var jpg = frames[idx];
                 if (jpg == null || jpg.Length == 0) continue;
@@ -365,6 +395,255 @@ namespace DayflowSharp.Services
             if (s2 >= 0 && e2 > s2) return json.Substring(s2, e2 - s2 + 1);
 
             return json;
+        }
+
+        private async Task CheckAndRunDailySummaryAsync(Config cfg, CancellationToken cancellationToken)
+        {
+            if (!cfg.Analysis.AutoDailySummary) return;
+
+            var now = DateTime.Now;
+            var today = now.Date;
+
+            // Parse configured time
+            if (!TimeSpan.TryParse(cfg.Analysis.DailySummaryTime, out var timeOfDay))
+            {
+                timeOfDay = new TimeSpan(22, 0, 0); // Default 22:00
+            }
+
+            // If it's too early, don't run
+            if (now.TimeOfDay < timeOfDay) return;
+
+            // If we already ran it this session for today, don't run
+            if (_lastDailySummaryRunDate == today) return;
+
+            // Check database to see if it already exists (persisted state)
+            var existing = _storage.GetDailySummary(today);
+            if (existing != null && !string.IsNullOrWhiteSpace(existing.AiSummary))
+            {
+                _lastDailySummaryRunDate = today;
+                return;
+            }
+
+            Logger.Info($"[Daily Summary] Triggered at {now:HH:mm:ss} (Configured: {timeOfDay})");
+            await GenerateDailySummaryForDateAsync(today, null, cancellationToken).ConfigureAwait(false);
+            _lastDailySummaryRunDate = today;
+        }
+
+        public async Task<string?> GenerateDailySummaryForDateAsync(DateTime date, string? userNotes = null, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var cfg = SafeLoadConfig();
+                var activities = _storage.GetActivitiesForDate(date).ToList();
+                if (activities.Count == 0) return null;
+
+                // 1. Calculate Statistics
+                double totalMinutes = activities.Sum(c => (c.End - c.Start).TotalMinutes);
+                double totalHours = totalMinutes / 60.0;
+                int activityCount = activities.Count;
+
+                // Use ProductivityScore >= 6 as productive threshold
+                var productiveMinutes = activities.Where(a => a.ProductivityScore >= 6).Sum(a => (a.End - a.Start).TotalMinutes);
+                var productiveHours = productiveMinutes / 60.0;
+
+                // Category breakdown
+                var categoryBreakdown = activities.GroupBy(c => !string.IsNullOrEmpty(c.CategoryName) ? c.CategoryName : "未分类")
+                    .Select(g => new { Category = g.Key, Minutes = g.Sum(c => (c.End - c.Start).TotalMinutes) })
+                    .OrderByDescending(x => x.Minutes)
+                    .ToList();
+                
+                var topCategory = categoryBreakdown.FirstOrDefault()?.Category ?? "未分类";
+
+                // 2. Build Prompt
+                // Build activities text
+                var activitiesTextList = activities.Select((c, i) =>
+                {
+                    var idx = i + 1;
+                    var startStr = c.Start.ToString("HH:mm");
+                    var durationMinutes = (c.End - c.Start).TotalMinutes;
+                    var categoryName = !string.IsNullOrEmpty(c.CategoryName) ? c.CategoryName : "未分类";
+                    var title = !string.IsNullOrEmpty(c.Title) ? c.Title : (System.IO.Path.GetFileNameWithoutExtension(c.Path) ?? c.Path);
+                    var summary = !string.IsNullOrEmpty(c.Summary) ? c.Summary : "无详情";
+                    
+                    return $"{idx}. {startStr} - {categoryName}: {title} ({durationMinutes:0}分钟)\n   {summary}";
+                }).ToList();
+
+                var activities_list = string.Join("\n\n", activitiesTextList);
+
+                // Build category text
+                var categoryLines = categoryBreakdown.Select(cb =>
+                {
+                    var hours = cb.Minutes / 60.0;
+                    var percentage = totalMinutes > 0 ? (cb.Minutes / totalMinutes * 100.0) : 0.0;
+                    return $"  • {cb.Category}: {hours:0.0}小时 ({percentage:0}%)";
+                });
+                var category_text = string.Join("\n", categoryLines);
+
+                // Task-level time allocation (merge adjacent same-task blocks)
+                var taskMergeGapMinutes = cfg.Analysis.SummaryMergeGapMinutes;
+                var mergedTasks = MergeForSummary(activities, taskMergeGapMinutes);
+                var taskBreakdown = mergedTasks
+                    .GroupBy(t => new
+                    {
+                        Category = string.IsNullOrWhiteSpace(t.CategoryName) ? "未分类" : t.CategoryName,
+                        Project = string.IsNullOrWhiteSpace(t.ProjectName) ? "" : t.ProjectName,
+                        MainApp = string.IsNullOrWhiteSpace(AppNameHelper.GetMainApp(t.AppNames)) ? "" : AppNameHelper.GetMainApp(t.AppNames)
+                    })
+                    .Select(g => new
+                    {
+                        g.Key.Category,
+                        g.Key.Project,
+                        g.Key.MainApp,
+                        Minutes = g.Sum(x => (x.End - x.Start).TotalMinutes)
+                    })
+                    .OrderByDescending(x => x.Minutes)
+                    .ToList();
+
+                var taskLines = taskBreakdown.Take(12).Select(tb =>
+                {
+                    var percentage = totalMinutes > 0 ? (tb.Minutes / totalMinutes * 100.0) : 0.0;
+                    var proj = string.IsNullOrWhiteSpace(tb.Project) ? "" : $" / {tb.Project}";
+                    var app = string.IsNullOrWhiteSpace(tb.MainApp) ? "" : $" / {tb.MainApp}";
+                    return $"  • {tb.Category}{proj}{app}: {tb.Minutes:0}分钟 ({percentage:0}%)";
+                });
+                var task_text = string.Join("\n", taskLines);
+
+                var user_notes_section = "";
+                if (!string.IsNullOrWhiteSpace(userNotes))
+                {
+                    user_notes_section = $"\n\n用户今天记录的总结：\n{userNotes}\n";
+                }
+
+                var prompt = $@"请为以下一天的活动生成一份富有洞察力和鼓励性的每日总结。
+
+日期：{date:yyyy年MM月dd日}
+
+活动列表：
+{activities_list}
+
+统计数据：
+• 总追踪时间：{totalHours:0.1}小时
+• 生产时间：{productiveHours:0.1}小时
+• 活动数量：{activityCount}个
+• 主要分类：{topCategory}
+
+分类时间分布：
+{category_text}
+
+合并后的任务时间分布（按 同类+项目+主App 合并连续片段，便于时间分配分析）：
+{task_text}
+{user_notes_section}
+
+请生成一份每日总结，包括：
+1. **今日概览**：用2-3句话总结今天的主要成就和完成的任务
+2. **时间分配分析**：分析时间如何分配在不同类别的活动中，指出重点领域
+3. **生产力洞察**：提供关于工作模式、专注度和效率的洞察
+4. **简短评价**：用温暖、鼓励的语气给出一句话评价，肯定今天的努力或提出改进建议
+
+要求：
+- 使用友好、温暖、鼓励的中文语气
+- 保持简洁但富有洞察力
+- 如果用户提供了笔记，要结合用户的反思进行分析
+- 适当使用emoji增加亲和力
+- 总结长度控制在4-6段话之内
+";
+
+                var providerName = cfg.Analysis.Provider;
+                // Use specific summary model if available, else general model
+                var modelName = !string.IsNullOrWhiteSpace(cfg.Analysis.DailySummaryModelName)
+                    ? cfg.Analysis.DailySummaryModelName
+                    : cfg.Analysis.ModelName;
+
+                var provider = Services.AI.ProviderFactory.Create(providerName);
+                var timeout = cfg.Analysis.LlmTimeoutSeconds;
+
+                Logger.Info($"[Daily Summary] Generating summary for {date:yyyy-MM-dd} using model {modelName}...");
+                var result = await provider.GenerateTextAsync(prompt, modelName, timeout, null, cancellationToken).ConfigureAwait(false);
+
+                if (string.IsNullOrWhiteSpace(result))
+                {
+                    Logger.Warn("[Daily Summary] AI returned empty result.");
+                    return null;
+                }
+
+                _storage.SaveDailySummary(date, result, userNotes, (int)totalMinutes, (int)productiveMinutes, activityCount, topCategory);
+                Logger.Info($"[Daily Summary] Completed and saved for {date:yyyy-MM-dd}.");
+                return result;
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Daily Summary] Failed: {ex.Message}");
+                return null;
+            }
+        }
+
+        private static List<Models.TimelineActivity> MergeForSummary(List<Models.TimelineActivity> activities, int gapMinutes)
+        {
+            if (activities.Count <= 1) return activities;
+            if (gapMinutes < 0) gapMinutes = 5;
+            if (gapMinutes == 0) gapMinutes = int.MaxValue;
+
+            static string Norm(string? s) => (s ?? string.Empty).Trim();
+
+            static bool SameTask(Models.TimelineActivity a, Models.TimelineActivity b)
+            {
+                if (!string.Equals(Norm(a.CategoryName), Norm(b.CategoryName), StringComparison.OrdinalIgnoreCase)) return false;
+                if (!string.Equals(Norm(a.ProjectName), Norm(b.ProjectName), StringComparison.OrdinalIgnoreCase)) return false;
+                if (!string.Equals(Norm(AppNameHelper.GetMainApp(a.AppNames)), Norm(AppNameHelper.GetMainApp(b.AppNames)), StringComparison.OrdinalIgnoreCase)) return false;
+                return true;
+            }
+
+            var ordered = activities.OrderBy(a => a.Start).ToList();
+            var merged = new List<Models.TimelineActivity>(ordered.Count);
+
+            var current = new Models.TimelineActivity
+            {
+                Path = ordered[0].Path,
+                Start = ordered[0].Start,
+                End = ordered[0].End,
+                Title = ordered[0].Title,
+                Summary = ordered[0].Summary,
+                Category = ordered[0].Category,
+                CategoryName = ordered[0].CategoryName,
+                Tags = ordered[0].Tags,
+                ProductivityScore = ordered[0].ProductivityScore,
+                ProjectName = ordered[0].ProjectName,
+                AppNames = ordered[0].AppNames,
+                CategoryColor = ordered[0].CategoryColor
+            };
+
+            for (int i = 1; i < ordered.Count; i++)
+            {
+                var next = ordered[i];
+                var gap = next.Start - current.End;
+                var canMerge = gap <= TimeSpan.FromMinutes(gapMinutes) && gap >= TimeSpan.FromMinutes(-5) && SameTask(current, next);
+
+                if (canMerge)
+                {
+                    if (next.End > current.End) current.End = next.End;
+                    continue;
+                }
+
+                merged.Add(current);
+                current = new Models.TimelineActivity
+                {
+                    Path = next.Path,
+                    Start = next.Start,
+                    End = next.End,
+                    Title = next.Title,
+                    Summary = next.Summary,
+                    Category = next.Category,
+                    CategoryName = next.CategoryName,
+                    Tags = next.Tags,
+                    ProductivityScore = next.ProductivityScore,
+                    ProjectName = next.ProjectName,
+                    AppNames = next.AppNames,
+                    CategoryColor = next.CategoryColor
+                };
+            }
+
+            merged.Add(current);
+            return merged;
         }
 
         public void Dispose()
