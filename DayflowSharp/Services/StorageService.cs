@@ -307,7 +307,14 @@ namespace DayflowSharp.Services
                     if (chunks.Count > 0) db.RecordingChunks.RemoveRange(chunks);
 
                     var activities = db.TimelineActivities.Where(a => a.TimelapsePath != null && toDelete.Contains(a.TimelapsePath)).ToList();
-                    if (activities.Count > 0) db.TimelineActivities.RemoveRange(activities);
+                    
+                    // Do NOT delete the activity record, just clear the path reference so we keep the analysis history
+                    foreach (var activity in activities)
+                    {
+                        activity.TimelapsePath = null;
+                        activity.UpdatedAt = DateTime.UtcNow;
+                    }
+                    db.TimelineActivities.UpdateRange(activities);
 
                     if (chunks.Count > 0 || activities.Count > 0) db.SaveChanges();
                 }
