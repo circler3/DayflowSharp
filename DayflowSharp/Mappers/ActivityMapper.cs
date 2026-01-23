@@ -18,6 +18,7 @@ namespace DayflowSharp.Mappers
         [MapProperty(nameof(TimelineActivityEntity.ProductivityScoreSafe), nameof(TimelineActivity.ProductivityScore))]
         [MapProperty(nameof(TimelineActivityEntity.ProjectNameSafe), nameof(TimelineActivity.ProjectName))]
         [MapProperty(nameof(TimelineActivityEntity.AppNamesSafe), nameof(TimelineActivity.AppNames))]
+        [MapProperty(nameof(TimelineActivityEntity.WindowTitleSafe), nameof(TimelineActivity.WindowTitle))]
         // Display-only properties
         [MapperIgnoreTarget(nameof(TimelineActivity.MergedPaths))]
         // Ignore source properties that are not mapped
@@ -32,6 +33,7 @@ namespace DayflowSharp.Mappers
         [MapperIgnoreSource(nameof(TimelineActivityEntity.ProductivityScore))]
         [MapperIgnoreSource(nameof(TimelineActivityEntity.ProjectName))]
         [MapperIgnoreSource(nameof(TimelineActivityEntity.AppNames))]
+        [MapperIgnoreSource(nameof(TimelineActivityEntity.WindowTitle))]
         [MapperIgnoreSource(nameof(TimelineActivityEntity.Category))]
         public partial TimelineActivity EntityToModel(TimelineActivityEntity entity);
 

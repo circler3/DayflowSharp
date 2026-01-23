@@ -56,6 +56,7 @@ namespace DayflowSharp.Data
                 b.Property(e => e.ProductivityScore).HasColumnName("productivity_score");
                 b.Property(e => e.ProjectName).HasColumnName("project_name");
                 b.Property(e => e.AppNames).HasColumnName("app_names");
+                b.Property(e => e.WindowTitle).HasColumnName("window_title");
 
                 b.Property(e => e.CreatedAt).HasColumnName("created_at").HasConversion(dateTimeConverter);
                 b.Property(e => e.UpdatedAt).HasColumnName("updated_at");
@@ -81,6 +82,8 @@ namespace DayflowSharp.Data
                 b.Property(e => e.DisplayId).HasColumnName("display_id");
                 b.Property(e => e.FileSize).HasColumnName("file_size");
                 b.Property(e => e.CreatedAt).HasColumnName("created_at").HasConversion(dateTimeConverter);
+                b.Property(e => e.WindowTitle).HasColumnName("window_title");
+                b.Property(e => e.ProcessName).HasColumnName("process_name");
             });
 
             modelBuilder.Entity<DailySummaryEntity>(b =>

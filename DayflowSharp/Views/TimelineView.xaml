@@ -30,6 +30,7 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
                         <!-- Row 0: Time & Category -->
@@ -45,11 +46,17 @@
                         <!-- Row 1: Large Title -->
                         <TextBlock Grid.Row="1" Text="{Binding Title}" FontSize="18" FontWeight="Bold" Foreground="#2C3E50" TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
 
-                        <!-- Row 2: Description -->
-                        <TextBlock Grid.Row="2" Text="{Binding Summary}" FontSize="13" Foreground="#7F8C8D" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <!-- Row 2: Metadata (New) -->
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,6">
+                            <TextBlock Text="{Binding AppNames}" Foreground="#95A5A6" FontSize="11" TextTrimming="CharacterEllipsis" MaxWidth="200" Margin="0,0,8,0" ToolTip="Process Name"/>
+                            <TextBlock Text="{Binding WindowTitle}" Foreground="#95A5A6" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="Window Title"/>
+                        </StackPanel>
 
-                        <!-- Row 3: Actions -->
-                        <WrapPanel Grid.Row="3" Orientation="Horizontal">
+                        <!-- Row 3: Description -->
+                        <TextBlock Grid.Row="3" Text="{Binding Summary}" FontSize="13" Foreground="#7F8C8D" TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                        <!-- Row 4: Actions -->
+                        <WrapPanel Grid.Row="4" Orientation="Horizontal">
                             <Button Content="打开文件夹" Padding="10,4" Margin="0,0,0,4"
                                     Command="{Binding DataContext.OpenActivityFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
                                     Visibility="{Binding Path, Converter={StaticResource PathToOpenFolderVisibility}}"/>

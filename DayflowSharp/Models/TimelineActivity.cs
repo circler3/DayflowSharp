@@ -22,6 +22,7 @@ namespace DayflowSharp.Models
         public int ProductivityScore { get; set; }
         public string ProjectName { get; set; } = string.Empty;
         public string AppNames { get; set; } = string.Empty;
+        public string WindowTitle { get; set; } = string.Empty;
 
         private string _categoryColor = string.Empty;
         public string CategoryColor 

@@ -13,5 +13,8 @@ namespace DayflowSharp.Models
         public int? DisplayId { get; set; }
         public long? FileSize { get; set; }
         public DateTime? CreatedAt { get; set; }
+
+        public string? WindowTitle { get; set; }
+        public string? ProcessName { get; set; }
     }
 }

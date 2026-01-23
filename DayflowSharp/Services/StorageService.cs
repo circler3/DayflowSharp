@@ -99,6 +99,14 @@ namespace DayflowSharp.Services
                                 cmd.ExecuteNonQuery();
                             }
                         }
+                        using (var cmd = conn.CreateCommand())
+                        {
+                            if (!existingColumns.Contains("window_title"))
+                            {
+                                cmd.CommandText = "ALTER TABLE timeline_activities ADD COLUMN window_title TEXT";
+                                cmd.ExecuteNonQuery();
+                            }
+                        }
                     }
                     finally
                     {
@@ -161,7 +169,7 @@ namespace DayflowSharp.Services
             }
         }
 
-        public void SaveChunkRecord(string filePath, DateTime start, DateTime end)
+        public void SaveChunkRecord(string filePath, DateTime start, DateTime end, string? windowTitle = null, string? processName = null)
         {
             using var db = _database.CreateDbContext();
             var entity = new RecordingChunkEntity
@@ -169,7 +177,9 @@ namespace DayflowSharp.Services
                 FilePath = filePath,
                 StartTime = start,
                 EndTime = end,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = DateTime.UtcNow,
+                WindowTitle = windowTitle,
+                ProcessName = processName
             };
             db.RecordingChunks.Add(entity);
             db.SaveChanges();
@@ -617,7 +627,7 @@ namespace DayflowSharp.Services
         // Save full analysis (title, summary, category) for an activity by timelapse path
         // If timelapsePath is null/empty, creates a new activity record without linking to a specific file (for grouped activities)
         public void SaveActivityAnalysis(string? timelapsePath, string title, string summary, string categoryName, DateTime? start = null, DateTime? end = null,
-            string? tags = null, int? productivityScore = null, string? projectName = null, string? appNames = null)
+            string? tags = null, int? productivityScore = null, string? projectName = null, string? appNames = null, string? windowTitle = null)
         {
             try
             {
@@ -659,6 +669,7 @@ namespace DayflowSharp.Services
                     if (productivityScore.HasValue) entity.ProductivityScore = productivityScore;
                     if (projectName != null) entity.ProjectName = projectName;
                     if (appNames != null) entity.AppNames = appNames;
+                    if (windowTitle != null) entity.WindowTitle = windowTitle;
 
                     entity.UpdatedAt = DateTime.UtcNow;
                     db.TimelineActivities.Update(entity);
@@ -678,6 +689,7 @@ namespace DayflowSharp.Services
                         ProductivityScore = productivityScore,
                         ProjectName = projectName,
                         AppNames = appNames,
+                        WindowTitle = windowTitle,
                         CreatedAt = DateTime.UtcNow
                     };
                     db.TimelineActivities.Add(entity);

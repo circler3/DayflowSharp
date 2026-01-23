@@ -41,6 +41,9 @@ namespace DayflowSharp.Models
         [NotMapped]
         public string AppNamesSafe => AppNames ?? string.Empty;
 
+        [NotMapped]
+        public string WindowTitleSafe => WindowTitle ?? string.Empty;
+
         public string? TimelapsePath { get; set; }
         
         // New structured data fields
@@ -48,6 +51,7 @@ namespace DayflowSharp.Models
         public int? ProductivityScore { get; set; } // 1-10
         public string? ProjectName { get; set; }
         public string? AppNames { get; set; } // JSON array or comma-separated
+        public string? WindowTitle { get; set; } // Main window title
 
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }

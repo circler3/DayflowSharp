@@ -19,6 +19,8 @@ namespace DayflowSharp.Services
         private readonly bool _storeFramesInMemory;
         private readonly int _memImgRepresentativeFrameCount;
         public Action<DateTime>? OnIdleDeleted { get; set; }
+        public Action<string, DateTime, DateTime>? OnChunkSaved { get; set; }  // Deprecated
+        public Action<string, DateTime, DateTime, string?, string?>? OnChunkSavedWithInfo { get; set; }
         private Thread? _thread;
         private volatile bool _running;
 
@@ -74,6 +76,8 @@ namespace DayflowSharp.Services
             byte[]? lastFrameJpeg = null;
             bool middleCaptured = false;
 
+            WindowHelper.WindowInfo? chunkStartWindowInfo = null;
+
             var intervalMs = (int)Math.Round(1000.0 / _fps);
 
             try
@@ -98,6 +102,7 @@ namespace DayflowSharp.Services
                             {
                                 chunkStart = DateTime.UtcNow;
                                 chunkStarted = true;
+                                chunkStartWindowInfo = WindowHelper.GetForegroundWindowInfo();
                                 Logger.Info($"Started new memimg chunk: start={chunkStart:O}");
                             }
 
@@ -181,6 +186,7 @@ namespace DayflowSharp.Services
                                         {
                                             var id = _memory.AddFrames(frames.ToArray(), chunkStart, endTime);
                                             OnChunkSaved?.Invoke($"memimg://{id}", chunkStart, endTime);
+                                            OnChunkSavedWithInfo?.Invoke($"memimg://{id}", chunkStart, endTime, chunkStartWindowInfo?.Title, chunkStartWindowInfo?.ProcessName);
                                             Logger.Info($"Chunk saved (memimg): memimg://{id}, frames={frames.Count}, start={chunkStart:O}, end={endTime:O}");
                                         }
                                         else
@@ -206,6 +212,7 @@ namespace DayflowSharp.Services
                                 // Use lowercase 'mp4v' (0x7634706d) to avoid FFMPEG warning about 'MP4V' not being supported in mp4 container
                                 writer = new VideoWriter(currentFilename, new FourCC(0x7634706d), _fps, new OpenCvSharp.Size(size.Width, size.Height));
                                 chunkStart = DateTime.UtcNow;
+                                chunkStartWindowInfo = WindowHelper.GetForegroundWindowInfo();
                                 Logger.Info($"Started new chunk: {currentFilename}");
                             }
 
@@ -230,6 +237,7 @@ namespace DayflowSharp.Services
                                 {
                                     Logger.Info($"Chunk saved: {currentFilename}");
                                     OnChunkSaved?.Invoke(currentFilename, chunkStart, endTime);
+                                    OnChunkSavedWithInfo?.Invoke(currentFilename, chunkStart, endTime, chunkStartWindowInfo?.Title, chunkStartWindowInfo?.ProcessName);
                                 }
                                 currentFilename = null;
                             }
@@ -282,6 +290,7 @@ namespace DayflowSharp.Services
                             var endTime = DateTime.UtcNow;
                             var id = _memory.AddFrames(frames.ToArray(), chunkStart, endTime);
                             OnChunkSaved?.Invoke($"memimg://{id}", chunkStart, endTime);
+                            OnChunkSavedWithInfo?.Invoke($"memimg://{id}", chunkStart, endTime, chunkStartWindowInfo?.Title, chunkStartWindowInfo?.ProcessName);
                             Logger.Info($"Chunk saved on stop (memimg): memimg://{id}, frames={frames.Count}, start={chunkStart:O}, end={endTime:O}");
                         }
                     }
@@ -307,7 +316,9 @@ namespace DayflowSharp.Services
                         }
                         else
                         {
-                            OnChunkSaved?.Invoke(currentFilename, chunkStart, DateTime.UtcNow);
+                            var endTime = DateTime.UtcNow;
+                            OnChunkSaved?.Invoke(currentFilename, chunkStart, endTime);
+                            OnChunkSavedWithInfo?.Invoke(currentFilename, chunkStart, endTime, chunkStartWindowInfo?.Title, chunkStartWindowInfo?.ProcessName);
                         }
                     }
                 }
@@ -364,6 +375,5 @@ namespace DayflowSharp.Services
             Stop();
         }
 
-        public Action<string, DateTime, DateTime>? OnChunkSaved { get; set; }
     }
 }

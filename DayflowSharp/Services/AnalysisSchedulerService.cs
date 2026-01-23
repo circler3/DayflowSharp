@@ -250,6 +250,14 @@ namespace DayflowSharp.Services
                 sb.AppendLine($"结束: {endTime:yyyy-MM-dd HH:mm:ss}");
                 sb.AppendLine($"时长: {duration:N1} 分钟");
                 sb.AppendLine($"上下文: {firstChunk.FilePath} (等 {session.Count} 个片段)");
+                
+                // Add window context
+                if (!string.IsNullOrWhiteSpace(firstChunk.WindowTitle) || !string.IsNullOrWhiteSpace(firstChunk.ProcessName))
+                {
+                     sb.AppendLine("监测到的窗口信息 (供参考):");
+                     sb.AppendLine($"- 窗口标题: {firstChunk.WindowTitle}");
+                     sb.AppendLine($"- 进程名称: {firstChunk.ProcessName}");
+                }
 
                 var prompt = sb.ToString();
                 Logger.Info($"[Scheduled Analysis] Analyzing session {startTime:HH:mm}-{endTime:HH:mm} ({session.Count} chunks, {imagesBase64.Count}/{totalFrameBudget} frames)");
@@ -296,11 +304,20 @@ namespace DayflowSharp.Services
                             appNames = an.GetRawText();
                     }
 
+                    // Fallback to captured metadata if AI didn't return app names or project name
+                    if (string.IsNullOrWhiteSpace(appNames) && !string.IsNullOrWhiteSpace(firstChunk.ProcessName))
+                    {
+                        try 
+                        { 
+                            appNames = System.Text.Json.JsonSerializer.Serialize(new[] { firstChunk.ProcessName }); 
+                        } catch { }
+                    }
+
                     if (string.IsNullOrWhiteSpace(title)) title = "未命名活动";
 
                     var category = Services.AI.PromptTemplates.ParseCategory(categoryRaw);
 
-                    _storage.SaveActivityAnalysis(firstChunk.FilePath, title, summary, category, startTime, endTime, tags, productivityScore, projectName, appNames);
+                    _storage.SaveActivityAnalysis(firstChunk.FilePath, title, summary, category, startTime, endTime, tags, productivityScore, projectName, appNames, firstChunk.WindowTitle);
                     Logger.Info($"[Scheduled Analysis] Saved analysis for session {startTime:HH:mm}");
                 }
                 catch (Exception parseEx)
