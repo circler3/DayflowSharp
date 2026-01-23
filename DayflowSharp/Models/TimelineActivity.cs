@@ -8,8 +8,8 @@ namespace DayflowSharp.Models
         // For Journal display: when multiple adjacent activities are merged into one row,
         // this holds the underlying paths that should be deleted together.
         public string[]? MergedPaths { get; set; }
-        public DateTime Start { get; set; }
-        public DateTime End { get; set; }
+        public DateTimeOffset Start { get; set; }
+        public DateTimeOffset End { get; set; }
         public string Title { get; set; } = string.Empty;
         public string Summary { get; set; } = string.Empty;
         // original Category field kept for backward compatibility (can store id or name)

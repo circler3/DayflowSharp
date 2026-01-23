@@ -41,12 +41,17 @@ namespace DayflowSharp.Data
                 v => DateTime.Parse(v)
             );
 
+            var dateTimeOffsetConverter = new ValueConverter<DateTimeOffset, string>(
+                v => v.ToString("o"),
+                v => DateTimeOffset.Parse(v)
+            );
+
             modelBuilder.Entity<TimelineActivityEntity>(b =>
             {
                 b.ToTable("timeline_activities");
                 b.HasKey(e => e.Id);
-                b.Property(e => e.StartTime).HasColumnName("start_time").HasConversion(dateTimeConverter);
-                b.Property(e => e.EndTime).HasColumnName("end_time").HasConversion(dateTimeConverter);
+                b.Property(e => e.StartTime).HasColumnName("start_time").HasConversion(dateTimeOffsetConverter);
+                b.Property(e => e.EndTime).HasColumnName("end_time").HasConversion(dateTimeOffsetConverter);
                 b.Property(e => e.Title).HasColumnName("title");
                 b.Property(e => e.Summary).HasColumnName("summary");
                 b.Property(e => e.CategoryId).HasColumnName("category_id");
@@ -58,8 +63,8 @@ namespace DayflowSharp.Data
                 b.Property(e => e.AppNames).HasColumnName("app_names");
                 b.Property(e => e.WindowTitle).HasColumnName("window_title");
 
-                b.Property(e => e.CreatedAt).HasColumnName("created_at").HasConversion(dateTimeConverter);
-                b.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+                b.Property(e => e.CreatedAt).HasColumnName("created_at").HasConversion(dateTimeOffsetConverter);
+                b.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasConversion(dateTimeOffsetConverter);
             });
 
             modelBuilder.Entity<TimelineCategoryEntity>(b =>
@@ -69,19 +74,19 @@ namespace DayflowSharp.Data
                 b.Property(e => e.Name).HasColumnName("name");
                 b.Property(e => e.Color).HasColumnName("color");
                 b.Property(e => e.Icon).HasColumnName("icon");
-                b.Property(e => e.CreatedAt).HasColumnName("created_at").HasConversion(dateTimeConverter);
+                b.Property(e => e.CreatedAt).HasColumnName("created_at").HasConversion(dateTimeOffsetConverter);
             });
 
             modelBuilder.Entity<RecordingChunkEntity>(b =>
             {
                 b.ToTable("recording_chunks");
                 b.HasKey(e => e.Id);
-                b.Property(e => e.StartTime).HasColumnName("start_time").HasConversion(dateTimeConverter);
-                b.Property(e => e.EndTime).HasColumnName("end_time").HasConversion(dateTimeConverter);
+                b.Property(e => e.StartTime).HasColumnName("start_time").HasConversion(dateTimeOffsetConverter);
+                b.Property(e => e.EndTime).HasColumnName("end_time").HasConversion(dateTimeOffsetConverter);
                 b.Property(e => e.FilePath).HasColumnName("file_path");
                 b.Property(e => e.DisplayId).HasColumnName("display_id");
                 b.Property(e => e.FileSize).HasColumnName("file_size");
-                b.Property(e => e.CreatedAt).HasColumnName("created_at").HasConversion(dateTimeConverter);
+                b.Property(e => e.CreatedAt).HasColumnName("created_at").HasConversion(dateTimeOffsetConverter);
                 b.Property(e => e.WindowTitle).HasColumnName("window_title");
                 b.Property(e => e.ProcessName).HasColumnName("process_name");
             });
@@ -90,15 +95,15 @@ namespace DayflowSharp.Data
             {
                 b.ToTable("daily_summaries");
                 b.HasKey(e => e.Id);
-                b.Property(e => e.Date).HasColumnName("date");
+                b.Property(e => e.Date).HasColumnName("date"); // Using default date converter or implicit is fine, or explicit dateTimeConverter
                 b.Property(e => e.AiSummary).HasColumnName("ai_summary");
                 b.Property(e => e.UserNotes).HasColumnName("user_notes");
                 b.Property(e => e.TotalMinutes).HasColumnName("total_minutes");
                 b.Property(e => e.ProductiveMinutes).HasColumnName("productive_minutes");
                 b.Property(e => e.ActivityCount).HasColumnName("activity_count");
                 b.Property(e => e.TopCategory).HasColumnName("top_category");
-                b.Property(e => e.CreatedAt).HasColumnName("created_at").HasConversion(dateTimeConverter);
-                b.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+                b.Property(e => e.CreatedAt).HasColumnName("created_at").HasConversion(dateTimeOffsetConverter);
+                b.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasConversion(dateTimeOffsetConverter);
             });
         }
     }

@@ -8,8 +8,8 @@ namespace DayflowSharp.Models
     {
         [Key]
         public long Id { get; set; }
-        public DateTime StartTime { get; set; }
-        public DateTime EndTime { get; set; }
+        public DateTimeOffset StartTime { get; set; }
+        public DateTimeOffset EndTime { get; set; }
         public string Title { get; set; } = string.Empty;
         public string? Summary { get; set; }
         public int? CategoryId { get; set; }
@@ -53,7 +53,7 @@ namespace DayflowSharp.Models
         public string? AppNames { get; set; } // JSON array or comma-separated
         public string? WindowTitle { get; set; } // Main window title
 
-        public DateTime CreatedAt { get; set; }
-        public DateTime? UpdatedAt { get; set; }
+        public DateTimeOffset CreatedAt { get; set; }
+        public DateTimeOffset? UpdatedAt { get; set; }
     }
 }

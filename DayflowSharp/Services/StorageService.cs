@@ -137,25 +137,25 @@ namespace DayflowSharp.Services
 
         public void PruneMissingRecordings(int retentionDays)
         {
-            // 只按时间窗口清理，无需检查文件是否存在
+            // Only prune by time window, no file check
             try
             {
-                var expireDate = DateTime.Today.AddDays(-retentionDays);
+                var expireDate = DateTimeOffset.Now.Date.AddDays(-retentionDays);
                 using var db = _database.CreateDbContext();
 
-                // 删除过期 chunk 记录
+                // Delete expired chunk records
                 var expiredChunks = db.RecordingChunks.Where(r => r.StartTime < expireDate).ToList();
                 if (expiredChunks.Count > 0)
                 {
                     db.RecordingChunks.RemoveRange(expiredChunks);
                 }
 
-                // 清空过期 activity 的 TimelapsePath
+                // Clear TimelapsePath for expired activities
                 var expiredActs = db.TimelineActivities.Where(a => a.StartTime < expireDate && !string.IsNullOrWhiteSpace(a.TimelapsePath)).ToList();
                 foreach (var a in expiredActs)
                 {
                     a.TimelapsePath = null;
-                    a.UpdatedAt = DateTime.UtcNow;
+                    a.UpdatedAt = DateTimeOffset.UtcNow;
                 }
 
                 if (expiredChunks.Count > 0 || expiredActs.Count > 0)
@@ -169,7 +169,7 @@ namespace DayflowSharp.Services
             }
         }
 
-        public void SaveChunkRecord(string filePath, DateTime start, DateTime end, string? windowTitle = null, string? processName = null)
+        public void SaveChunkRecord(string filePath, DateTimeOffset start, DateTimeOffset end, string? windowTitle = null, string? processName = null)
         {
             using var db = _database.CreateDbContext();
             var entity = new RecordingChunkEntity
@@ -177,7 +177,7 @@ namespace DayflowSharp.Services
                 FilePath = filePath,
                 StartTime = start,
                 EndTime = end,
-                CreatedAt = DateTime.UtcNow,
+                CreatedAt = DateTimeOffset.UtcNow,
                 WindowTitle = windowTitle,
                 ProcessName = processName
             };
@@ -190,10 +190,10 @@ namespace DayflowSharp.Services
 
         public void CleanupOldRecordings(int retentionDays, string chunksBaseDir)
         {
-            // 1. 计算过期截止时间
+            // 1. Calculate expiration date
             var expireDate = DateTime.Today.AddDays(-retentionDays);
 
-            // 2. 删除过期 chunk 文件夹及其所有文件
+            // 2. Delete expired chunk folders
             try
             {
                 if (Directory.Exists(chunksBaseDir))
@@ -213,24 +213,27 @@ namespace DayflowSharp.Services
             }
             catch { }
 
-            // 3. 删除 DB 里所有过期 chunk 记录，并清空该时段 activity 的 TimelapsePath
+            // 3. Delete DB records
             try
             {
                 using var db = _database.CreateDbContext();
+                // Compare with DateTime because expireDate is DateTime. Implicit conversion works if StartTime is DateTimeOffset? 
+                // Better convert expireDate to DateTimeOffset
+                var expireDto = new DateTimeOffset(expireDate, DateTimeOffset.Now.Offset);
 
-                // 删除过期 chunk 记录
-                var expiredChunks = db.RecordingChunks.Where(r => r.StartTime < expireDate).ToList();
+                // Delete expired chunk records
+                var expiredChunks = db.RecordingChunks.Where(r => r.StartTime < expireDto).ToList();
                 if (expiredChunks.Count > 0)
                 {
                     db.RecordingChunks.RemoveRange(expiredChunks);
                 }
 
-                // 清空该时段 activity 的 TimelapsePath
-                var expiredActs = db.TimelineActivities.Where(a => a.StartTime < expireDate && !string.IsNullOrWhiteSpace(a.TimelapsePath)).ToList();
+                // Clear timelapse path
+                var expiredActs = db.TimelineActivities.Where(a => a.StartTime < expireDto && !string.IsNullOrWhiteSpace(a.TimelapsePath)).ToList();
                 foreach (var a in expiredActs)
                 {
                     a.TimelapsePath = null;
-                    a.UpdatedAt = DateTime.UtcNow;
+                    a.UpdatedAt = DateTimeOffset.UtcNow;
                 }
 
                 if (expiredChunks.Count > 0 || expiredActs.Count > 0)
@@ -322,7 +325,7 @@ namespace DayflowSharp.Services
                     foreach (var activity in activities)
                     {
                         activity.TimelapsePath = null;
-                        activity.UpdatedAt = DateTime.UtcNow;
+                        activity.UpdatedAt = DateTimeOffset.UtcNow;
                     }
                     db.TimelineActivities.UpdateRange(activities);
 
@@ -403,14 +406,15 @@ namespace DayflowSharp.Services
             }
         }
 
-        public IEnumerable<(string path, DateTime start, DateTime end)> GetChunksForDate(DateTime date)
+        public IEnumerable<(string path, DateTimeOffset start, DateTimeOffset end)> GetChunksForDate(DateTime date)
         {
             using var db = _database.CreateDbContext();
-            var dayStart = date.Date;
-            var dayEnd = date.Date.AddDays(1);
+            // Create local range from input date
+            var localStart = new DateTimeOffset(date.Date, DateTimeOffset.Now.Offset);
+            var localEnd = localStart.AddDays(1);
 
             var q = db.RecordingChunks
-                .Where(r => r.StartTime >= dayStart && r.StartTime < dayEnd)
+                .Where(r => r.StartTime >= localStart && r.StartTime < localEnd)
                 .OrderBy(r => r.StartTime)
                 .Select(r => new { r.FilePath, r.StartTime, r.EndTime })
                 .AsEnumerable();
@@ -423,9 +427,11 @@ namespace DayflowSharp.Services
 
         public (int count, TimeSpan totalDuration) GetTodayStats()
         {
-            var date = DateTime.Today;
+            var localStart = new DateTimeOffset(DateTime.Today, DateTimeOffset.Now.Offset);
+            var localEnd = localStart.AddDays(1);
+
             using var db = _database.CreateDbContext();
-            var q = db.RecordingChunks.Where(r => r.StartTime >= date && r.StartTime < date.AddDays(1)).ToList();
+            var q = db.RecordingChunks.Where(r => r.StartTime >= localStart && r.StartTime < localEnd).ToList();
             int count = 0; TimeSpan total = TimeSpan.Zero;
             foreach (var r in q)
             {
@@ -454,20 +460,21 @@ namespace DayflowSharp.Services
         public List<RecordingChunkEntity> GetUnanalyzedChunks(DateTime date)
         {
             using var db = _database.CreateDbContext();
-            var dayStart = date.Date;
-            var dayEnd = date.Date.AddDays(1);
+            
+            var localStart = new DateTimeOffset(date.Date, DateTimeOffset.Now.Offset);
+            var localEnd = localStart.AddDays(1);
 
             // Get all chunks for the day
             var chunks = db.RecordingChunks
                 .AsNoTracking()
-                .Where(r => r.StartTime >= dayStart && r.StartTime < dayEnd)
+                .Where(r => r.StartTime >= localStart && r.StartTime < localEnd)
                 .OrderBy(r => r.StartTime)
                 .ToList();
 
             // Get all existing activities
             var activityRanges = db.TimelineActivities
                 .AsNoTracking()
-                .Where(a => a.StartTime >= dayStart && a.StartTime < dayEnd)
+                .Where(a => a.StartTime >= localStart && a.StartTime < localEnd)
                 .OrderBy(a => a.StartTime)
                 .Select(a => new { a.StartTime, a.EndTime })
                 .ToList();
@@ -529,13 +536,13 @@ namespace DayflowSharp.Services
         public IEnumerable<TimelineActivity> GetActivitiesForDate(DateTime date)
         {
             using var db = _database.CreateDbContext();
-            var dayStart = date.Date;
-            var dayEnd = date.Date.AddDays(1);
+            var localStart = new DateTimeOffset(date.Date, DateTimeOffset.Now.Offset);
+            var localEnd = localStart.AddDays(1);
 
             var entities = db.TimelineActivities
                 .AsNoTracking()
                 .Include(a => a.Category)
-                .Where(a => a.StartTime >= dayStart && a.StartTime < dayEnd)
+                .Where(a => a.StartTime >= localStart && a.StartTime < localEnd)
                 .OrderBy(a => a.StartTime)
                 .ToList();
 
@@ -545,10 +552,14 @@ namespace DayflowSharp.Services
         public IEnumerable<TimelineActivity> GetActivities(DateTime start, DateTime end)
         {
             using var db = _database.CreateDbContext();
+            // Assuming start/end are Local if unspecified
+            var s = start.Kind == DateTimeKind.Utc ? new DateTimeOffset(start) : new DateTimeOffset(start, DateTimeOffset.Now.Offset);
+            var e = end.Kind == DateTimeKind.Utc ? new DateTimeOffset(end) : new DateTimeOffset(end, DateTimeOffset.Now.Offset);
+
             var entities = db.TimelineActivities
                 .AsNoTracking()
                 .Include(a => a.Category)
-                .Where(a => a.StartTime >= start && a.StartTime < end)
+                .Where(a => a.StartTime >= s && a.StartTime < e)
                 .OrderBy(a => a.StartTime)
                 .ToList();
 
@@ -579,7 +590,7 @@ namespace DayflowSharp.Services
                     if (activityCount.HasValue) existing.ActivityCount = activityCount.Value;
                     if (topCategory != null) existing.TopCategory = topCategory;
                     
-                    existing.UpdatedAt = DateTime.UtcNow;
+                    existing.UpdatedAt = DateTimeOffset.UtcNow;
                     db.DailySummaries.Update(existing);
                 }
                 else
@@ -593,8 +604,8 @@ namespace DayflowSharp.Services
                         ProductiveMinutes = productiveMinutes,
                         ActivityCount = activityCount,
                         TopCategory = topCategory,
-                        CreatedAt = DateTime.UtcNow,
-                        UpdatedAt = DateTime.UtcNow
+                        CreatedAt = DateTimeOffset.UtcNow,
+                        UpdatedAt = DateTimeOffset.UtcNow
                     };
                     db.DailySummaries.Add(entity);
                 }
@@ -616,7 +627,7 @@ namespace DayflowSharp.Services
                 if (entity != null)
                 {
                     entity.Summary = summary;
-                    entity.UpdatedAt = DateTime.UtcNow;
+                    entity.UpdatedAt = DateTimeOffset.UtcNow;
                     db.TimelineActivities.Update(entity);
                     db.SaveChanges();
                 }
@@ -626,7 +637,7 @@ namespace DayflowSharp.Services
 
         // Save full analysis (title, summary, category) for an activity by timelapse path
         // If timelapsePath is null/empty, creates a new activity record without linking to a specific file (for grouped activities)
-        public void SaveActivityAnalysis(string? timelapsePath, string title, string summary, string categoryName, DateTime? start = null, DateTime? end = null,
+        public void SaveActivityAnalysis(string? timelapsePath, string title, string summary, string categoryName, DateTimeOffset? start = null, DateTimeOffset? end = null,
             string? tags = null, int? productivityScore = null, string? projectName = null, string? appNames = null, string? windowTitle = null)
         {
             try
@@ -645,7 +656,7 @@ namespace DayflowSharp.Services
                             Name = categoryName,
                             Color = string.Empty,
                             Icon = null,
-                            CreatedAt = DateTime.UtcNow
+                            CreatedAt = DateTimeOffset.UtcNow
                         };
                         db.TimelineCategories.Add(cat);
                         db.SaveChanges();
@@ -671,7 +682,7 @@ namespace DayflowSharp.Services
                     if (appNames != null) entity.AppNames = appNames;
                     if (windowTitle != null) entity.WindowTitle = windowTitle;
 
-                    entity.UpdatedAt = DateTime.UtcNow;
+                    entity.UpdatedAt = DateTimeOffset.UtcNow;
                     db.TimelineActivities.Update(entity);
                 }
                 else if (start.HasValue && end.HasValue)
@@ -690,7 +701,7 @@ namespace DayflowSharp.Services
                         ProjectName = projectName,
                         AppNames = appNames,
                         WindowTitle = windowTitle,
-                        CreatedAt = DateTime.UtcNow
+                        CreatedAt = DateTimeOffset.UtcNow
                     };
                     db.TimelineActivities.Add(entity);
                 }

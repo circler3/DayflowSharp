@@ -10,6 +10,6 @@ namespace DayflowSharp.Models
         public string Name { get; set; } = string.Empty;
         public string Color { get; set; } = string.Empty;
         public string? Icon { get; set; }
-        public DateTime CreatedAt { get; set; }
+        public DateTimeOffset CreatedAt { get; set; }
     }
 }

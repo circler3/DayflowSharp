@@ -14,7 +14,7 @@ namespace DayflowSharp.Models
         public int? ProductiveMinutes { get; set; }
         public int? ActivityCount { get; set; }
         public string? TopCategory { get; set; }
-        public DateTime? CreatedAt { get; set; }
-        public DateTime? UpdatedAt { get; set; }
+        public DateTimeOffset? CreatedAt { get; set; }
+        public DateTimeOffset? UpdatedAt { get; set; }
     }
 }

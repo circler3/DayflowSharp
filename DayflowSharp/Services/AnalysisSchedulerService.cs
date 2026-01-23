@@ -14,8 +14,8 @@ namespace DayflowSharp.Services
         private readonly IMemoryMediaStore? _memory;
 
         private STimer? _analysisTimer;
-        private DateTime? _lastAnalysisRun;
-        private DateTime? _lastDailySummaryRunDate;
+        private DateTimeOffset? _lastAnalysisRun;
+        private DateTimeOffset? _lastDailySummaryRunDate;
 
         private readonly SemaphoreSlim _runGate = new(1, 1);
         private CancellationTokenSource? _cts;
@@ -75,7 +75,7 @@ namespace DayflowSharp.Services
             var cfg = SafeLoadConfig();
             if (cfg.Analysis == null) return;
 
-            var now = DateTime.Now;
+            var now = DateTimeOffset.Now;
 
             // 1. Regular Activity Analysis
             var interval = cfg.Analysis.AnalysisIntervalMinutes;
@@ -85,7 +85,7 @@ namespace DayflowSharp.Services
                 {
                     Logger.Info($"Scheduled analysis triggered at {now:yyyy-MM-dd HH:mm:ss}");
                     await GenerateAndSaveAnalysisAsync(cfg, cancellationToken).ConfigureAwait(false);
-                    _lastAnalysisRun = DateTime.Now;
+                    _lastAnalysisRun = DateTimeOffset.Now;
                 }
             }
 
@@ -418,7 +418,7 @@ namespace DayflowSharp.Services
         {
             if (!cfg.Analysis.AutoDailySummary) return;
 
-            var now = DateTime.Now;
+            var now = DateTimeOffset.Now;
             var today = now.Date;
 
             // Parse configured time
@@ -431,19 +431,20 @@ namespace DayflowSharp.Services
             if (now.TimeOfDay < timeOfDay) return;
 
             // If we already ran it this session for today, don't run
-            if (_lastDailySummaryRunDate == today) return;
+            if (_lastDailySummaryRunDate.HasValue && _lastDailySummaryRunDate.Value.Date == today) return;
 
             // Check database to see if it already exists (persisted state)
             var existing = _storage.GetDailySummary(today);
             if (existing != null && !string.IsNullOrWhiteSpace(existing.AiSummary))
             {
-                _lastDailySummaryRunDate = today;
+                // Mark as run for today (using local midnight offset)
+                _lastDailySummaryRunDate = new DateTimeOffset(today, now.Offset);
                 return;
             }
 
             Logger.Info($"[Daily Summary] Triggered at {now:HH:mm:ss} (Configured: {timeOfDay})");
             await GenerateDailySummaryForDateAsync(today, null, cancellationToken).ConfigureAwait(false);
-            _lastDailySummaryRunDate = today;
+            _lastDailySummaryRunDate = new DateTimeOffset(today, now.Offset);
         }
 
         public async Task<string?> GenerateDailySummaryForDateAsync(DateTime date, string? userNotes = null, CancellationToken cancellationToken = default)

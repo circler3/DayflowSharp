@@ -85,7 +85,7 @@ namespace DayflowSharp.Services
                 _memory,
                 storeFramesInMemory: _config.Data.StoreRecordingsInMemory,
                 memImgRepresentativeFrameCount: _config.Data.MemImgRepresentativeFrameCount);
-            _recorder.OnChunkSaved = (path, start, end) => _storage.SaveChunkRecord(path, start, end); // backwards compat
+            _recorder.OnChunkSaved = (path, start, end) => _storage.SaveChunkRecord(path, start.DateTime, end.DateTime); // backwards compat
             _recorder.OnChunkSavedWithInfo = (path, start, end, title, process) => _storage.SaveChunkRecord(path, start, end, title, process);
             _recorder.OnIdleDeleted = _ => SendDashboardRefresh();
             _recorder.Start();

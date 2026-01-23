@@ -11,15 +11,15 @@ namespace DayflowSharp.Services
         {
             public required string Id { get; init; }
             public required byte[][] JpegFrames { get; init; }
-            public required DateTime CreatedUtc { get; init; }
-            public required DateTime StartUtc { get; init; }
-            public required DateTime EndUtc { get; init; }
+            public required DateTimeOffset CreatedAt { get; init; }
+            public required DateTimeOffset Start { get; init; }
+            public required DateTimeOffset End { get; init; }
             public long TotalBytes => (JpegFrames?.Sum(f => (long)(f?.Length ?? 0)) ?? 0);
         }
 
         private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.OrdinalIgnoreCase);
 
-        public string AddFrames(byte[][] jpegFrames, DateTime startUtc, DateTime endUtc)
+        public string AddFrames(byte[][] jpegFrames, DateTimeOffset start, DateTimeOffset end)
         {
             jpegFrames ??= Array.Empty<byte[]>();
             var id = Guid.NewGuid().ToString("N");
@@ -27,9 +27,9 @@ namespace DayflowSharp.Services
             {
                 Id = id,
                 JpegFrames = jpegFrames,
-                CreatedUtc = DateTime.UtcNow,
-                StartUtc = startUtc,
-                EndUtc = endUtc
+                CreatedAt = DateTimeOffset.UtcNow,
+                Start = start,
+                End = end
             };
 
             _entries[id] = entry;
@@ -69,17 +69,17 @@ namespace DayflowSharp.Services
         {
             try
             {
-                var nowUtc = DateTime.UtcNow;
+                var now = DateTimeOffset.UtcNow;
 
                 var before = GetStats();
 
                 // 1) Time-based cleanup
                 if (maxKeepMinutes > 0)
                 {
-                    var cutoff = nowUtc.AddMinutes(-maxKeepMinutes);
+                    var cutoff = now.AddMinutes(-maxKeepMinutes);
                     foreach (var kv in _entries)
                     {
-                        if (kv.Value.CreatedUtc < cutoff)
+                        if (kv.Value.CreatedAt < cutoff)
                         {
                             _entries.TryRemove(kv.Key, out _);
                         }
@@ -113,7 +113,7 @@ namespace DayflowSharp.Services
                     return;
                 }
 
-                var ordered = _entries.Values.OrderBy(e => e.CreatedUtc).ToList();
+                var ordered = _entries.Values.OrderBy(e => e.CreatedAt).ToList();
                 long totalBytes = 0;
                 foreach (var e in ordered) totalBytes += e.TotalBytes;
 
