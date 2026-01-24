@@ -481,12 +481,22 @@ namespace DayflowSharp.Services
             for (int i = 0; i < chunks.Count; i++)
             {
                 var t = chunks[i].StartTime;
+                var e = chunks[i].EndTime;
 
                 while (j < activityRanges.Count && activityRanges[j].EndTime <= t)
                 {
                     j++;
                 }
 
+                // Check overlap instead of just strict containment of StartTime
+                // A chunk is considered covered if it overlaps significantly with an existing activity
+                // Or simply if its StartTime is within an activity range.
+                // The issue: if activity covers [17:00, 17:10) and chunk is [17:05, 17:06), it is covered.
+                // But if next chunk is [17:10, 17:11), activity ends at 17:10 (exclusive usually if we talk about durations, but let's check logic)
+                
+                // Original logic: t >= act.StartTime && t < act.EndTime. 
+                // Using strict inequality for EndTime is correct if EndTime is exclusive.
+                
                 var covered = j < activityRanges.Count && t >= activityRanges[j].StartTime && t < activityRanges[j].EndTime;
                 if (!covered) result.Add(chunks[i]);
             }
@@ -532,8 +542,16 @@ namespace DayflowSharp.Services
         public IEnumerable<TimelineActivity> GetActivitiesForDate(DateTime date)
         {
             using var db = _database.CreateDbContext();
+            // date.Date is 00:00:00, but it has Unspecified Kind if coming from DateTime.Today usually. 
+            // DateTimeOffset.Now.Offset gives local offset.
+            // If date is Unspecified, constructor DateTimeOffset(date, offset) assumes date is in that offset.
+            // If date is Local, it works.
+            
             var localStart = new DateTimeOffset(date.Date, DateTimeOffset.Now.Offset);
             var localEnd = localStart.AddDays(1);
+
+            // Log for debugging timezone issues
+            // Logger.Info($"GetActivitiesForDate: {date} -> {localStart} (Offset: {localStart.Offset})");
 
             var entities = db.TimelineActivities
                 .AsNoTracking()
@@ -697,8 +715,12 @@ namespace DayflowSharp.Services
                     db.TimelineActivities.Add(entity);
                 }
                 
+                db.SaveChanges();
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Error($"SaveActivityAnalysis failed: {ex}");
+            }
         }
 
         public void BackupDatabase(string destinationPath)

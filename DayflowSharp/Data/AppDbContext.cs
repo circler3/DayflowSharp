@@ -41,9 +41,9 @@ namespace DayflowSharp.Data
                 v => DateTime.Parse(v)
             );
 
-            var dateTimeOffsetConverter = new ValueConverter<DateTimeOffset, string>(
-                v => v.ToString("o"),
-                v => DateTimeOffset.Parse(v)
+            var dateTimeOffsetConverter = new ValueConverter<DateTimeOffset, long>(
+                v => v.ToUnixTimeSeconds(),
+                v => DateTimeOffset.FromUnixTimeSeconds(v).ToLocalTime()
             );
 
             modelBuilder.Entity<TimelineActivityEntity>(b =>

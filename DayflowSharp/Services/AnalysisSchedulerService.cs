@@ -260,12 +260,33 @@ namespace DayflowSharp.Services
                 }
 
                 var prompt = sb.ToString();
-                Logger.Info($"[Scheduled Analysis] Analyzing session {startTime:HH:mm}-{endTime:HH:mm} ({session.Count} chunks, {imagesBase64.Count}/{totalFrameBudget} frames)");
+                // Log using local time for clarity
+                var sLocal = startTime.ToLocalTime();
+                var eLocal = endTime.ToLocalTime();
+                Logger.Info($"[Scheduled Analysis] Analyzing session {sLocal:HH:mm}-{eLocal:HH:mm} ({session.Count} chunks, {imagesBase64.Count}/{totalFrameBudget} frames)");
 
-                var result = await provider.GenerateTextAsync(prompt, model, timeout, imagesBase64, cancellationToken).ConfigureAwait(false);
+                string? result = null;
+                var task = provider.GenerateTextAsync(prompt, model, timeout, imagesBase64, cancellationToken);
+                var delayTask = Task.Delay(TimeSpan.FromSeconds(timeout + 5), cancellationToken);
+
+                var completedTask = await Task.WhenAny(task, delayTask).ConfigureAwait(false);
+                if (completedTask == delayTask)
+                {
+                    Logger.Warn($"[Scheduled Analysis] Analysis timed out for session {startTime:HH:mm} (Timeout: {timeout}s)");
+                    // We don't save anything here so it will be retried logic? 
+                    // No, if we don't save, it remains 'Unanalyzed'.
+                    // To prevent infinite loop on "hard" sessions, maybe we should save a placeholder.
+                    _storage.SaveActivityAnalysis(firstChunk.FilePath, "分析超时", "AI响应超时", "其他", startTime, endTime);
+                    return;
+                }
+                else
+                {
+                    result = await task.ConfigureAwait(false);
+                }
+
                 if (string.IsNullOrWhiteSpace(result))
                 {
-                    Logger.Warn($"[Scheduled Analysis] Empty result for session {startTime} (model '{model}', frames {imagesBase64.Count}/{totalFrameBudget})");
+                    Logger.Warn($"[Scheduled Analysis] Empty result for session {startTime:HH:mm} (model '{model}', frames {imagesBase64.Count}/{totalFrameBudget})");
                     return;
                 }
 
