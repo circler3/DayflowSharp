@@ -66,7 +66,7 @@ namespace DayflowSharp.Services
         private void Loop()
         {
             VideoWriter? writer = null;
-            DateTimeOffset chunkStart = DateTimeOffset.UtcNow;
+            DateTimeOffset chunkStart = DateTimeOffset.Now;
             string? currentFilename = null;
 
             bool chunkStarted = false;
@@ -84,7 +84,7 @@ namespace DayflowSharp.Services
             {
                 while (_running)
                 {
-                    var frameStart = DateTime.UtcNow;
+                    var frameStart = DateTime.Now;
 
                     using var bmp = CapturePrimaryScreen();
                     if (bmp == null)
@@ -100,13 +100,13 @@ namespace DayflowSharp.Services
                             // Start chunk at first successfully captured frame.
                             if (!chunkStarted)
                             {
-                                chunkStart = DateTimeOffset.UtcNow;
+                                chunkStart = DateTimeOffset.Now;
                                 chunkStarted = true;
                                 chunkStartWindowInfo = WindowHelper.GetForegroundWindowInfo();
                                 Logger.Info($"Started new memimg chunk: start={chunkStart:O}");
                             }
 
-                            var elapsedMem = (DateTimeOffset.UtcNow - chunkStart).TotalSeconds;
+                            var elapsedMem = (DateTimeOffset.Now - chunkStart).TotalSeconds;
                             try
                             {
                                 using var ms = new MemoryStream();
@@ -145,7 +145,7 @@ namespace DayflowSharp.Services
 
                             if (elapsedMem >= _chunkDurationSeconds)
                             {
-                                var endTime = DateTimeOffset.UtcNow;
+                                var endTime = DateTimeOffset.Now;
                                 if (_isIdle())
                                 {
                                     Logger.Info($"Skipped idle memimg chunk: start={chunkStart:O}, end={endTime:O}");
@@ -154,7 +154,7 @@ namespace DayflowSharp.Services
                                     lastFrameJpeg = null;
                                     middleCaptured = false;
                                     chunkStarted = false;
-                                    OnIdleDeleted?.Invoke(DateTimeOffset.UtcNow);
+                                    OnIdleDeleted?.Invoke(DateTimeOffset.Now);
                                 }
                                 else
                                 {
@@ -211,7 +211,7 @@ namespace DayflowSharp.Services
                                 currentFilename = Path.Combine(_outputDir, $"chunk_{DateTime.Now:yyyyMMdd_HHmmss}.mp4");
                                 // Use lowercase 'mp4v' (0x7634706d) to avoid FFMPEG warning about 'MP4V' not being supported in mp4 container
                                 writer = new VideoWriter(currentFilename, new FourCC(0x7634706d), _fps, new OpenCvSharp.Size(size.Width, size.Height));
-                                chunkStart = DateTimeOffset.UtcNow;
+                                chunkStart = DateTimeOffset.Now;
                                 chunkStartWindowInfo = WindowHelper.GetForegroundWindowInfo();
                                 Logger.Info($"Started new chunk: {currentFilename}");
                             }
@@ -220,18 +220,18 @@ namespace DayflowSharp.Services
                             writer?.Write(mat);
                             mat.Dispose();
 
-                            var elapsed = (DateTimeOffset.UtcNow - chunkStart).TotalSeconds;
+                            var elapsed = (DateTimeOffset.Now - chunkStart).TotalSeconds;
                             if (elapsed >= _chunkDurationSeconds)
                             {
                                 writer?.Release();
                                 writer?.Dispose();
                                 writer = null;
-                                var endTime = DateTimeOffset.UtcNow;
+                                var endTime = DateTimeOffset.Now;
                                 if (_isIdle() && currentFilename != null)
                                 {
                                     try { File.Delete(currentFilename); Logger.Info($"Deleted idle chunk: {currentFilename}"); }
                                     catch (Exception ex) { Logger.Warn("Failed to delete idle chunk: " + ex.Message); }
-                                    OnIdleDeleted?.Invoke(DateTimeOffset.UtcNow);
+                                    OnIdleDeleted?.Invoke(DateTimeOffset.Now);
                                 }
                                 else if (currentFilename != null)
                                 {
@@ -248,7 +248,7 @@ namespace DayflowSharp.Services
                         Logger.Error("Error while writing frame: " + ex.Message);
                     }
 
-                    var frameElapsedMs = (int)(DateTimeOffset.UtcNow - frameStart).TotalMilliseconds;
+                    var frameElapsedMs = (int)(DateTimeOffset.Now - frameStart).TotalMilliseconds;
                     var sleep = intervalMs - frameElapsedMs;
                     if (sleep > 0) Thread.Sleep(sleep);
                 }
@@ -264,7 +264,7 @@ namespace DayflowSharp.Services
 
                 if (_storeFramesInMemory)
                 {
-                    var duration = (DateTimeOffset.UtcNow - chunkStart).TotalSeconds;
+                    var duration = (DateTimeOffset.Now - chunkStart).TotalSeconds;
                     if (chunkStarted && duration >= 5 && !_isIdle() && _memory != null)
                     {
                         var frames = new System.Collections.Generic.List<byte[]>(3);
@@ -287,7 +287,7 @@ namespace DayflowSharp.Services
 
                         if (frames.Count > 0)
                         {
-                            var endTime = DateTimeOffset.UtcNow;
+                            var endTime = DateTimeOffset.Now;
                             var id = _memory.AddFrames(frames.ToArray(), chunkStart.UtcDateTime, endTime.UtcDateTime);
                             OnChunkSaved?.Invoke($"memimg://{id}", chunkStart, endTime);
                             OnChunkSavedWithInfo?.Invoke($"memimg://{id}", chunkStart, endTime, chunkStartWindowInfo?.Title, chunkStartWindowInfo?.ProcessName);
@@ -304,7 +304,7 @@ namespace DayflowSharp.Services
                     if (currentFilename != null && File.Exists(currentFilename))
                     {
                         var info = new FileInfo(currentFilename);
-                        var duration = (DateTime.UtcNow - chunkStart).TotalSeconds;
+                        var duration = (DateTime.Now - chunkStart).TotalSeconds;
                         if (duration < 5 || info.Length < 1024 * 10)
                         {
                             try
@@ -316,7 +316,7 @@ namespace DayflowSharp.Services
                         }
                         else
                         {
-                            var endTime = DateTime.UtcNow;
+                            var endTime = DateTime.Now;
                             OnChunkSaved?.Invoke(currentFilename, chunkStart, endTime);
                             OnChunkSavedWithInfo?.Invoke(currentFilename, chunkStart, endTime, chunkStartWindowInfo?.Title, chunkStartWindowInfo?.ProcessName);
                         }

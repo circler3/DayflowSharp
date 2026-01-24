@@ -247,7 +247,7 @@ namespace DayflowSharp.Services
             {
                 if (string.IsNullOrWhiteSpace(chunksBaseDir) || !Directory.Exists(chunksBaseDir)) return;
 
-                var nowUtc = DateTime.UtcNow;
+                var nowUtc = DateTime.Now;
                 var maxBytes = maxMegabytes <= 0 ? 0 : (long)maxMegabytes * 1024L * 1024L;
                 var cutoffUtc = maxKeepMinutes <= 0 ? DateTime.MaxValue : nowUtc.AddMinutes(-maxKeepMinutes);
 
@@ -562,21 +562,24 @@ namespace DayflowSharp.Services
             return _mapper.EntityListToModelList(entities);
         }
 
-        public DailySummaryEntity? GetDailySummary(DateTime date)
+        public DailySummaryEntity? GetDailySummary(DateTimeOffset date)
         {
             using var db = _database.CreateDbContext();
-            return db.DailySummaries.AsNoTracking().FirstOrDefault(d => d.Date == date.Date);
+            // Normalize to midnight just in case, preserving offset
+            var target = new DateTimeOffset(date.Date, date.Offset);
+            return db.DailySummaries.AsNoTracking().FirstOrDefault(d => d.Date == target);
         }
 
         // Insert or update a daily summary record for the specified date
-        public void SaveDailySummary(DateTime date, string? aiSummary, string? userNotes, 
+        public void SaveDailySummary(DateTimeOffset date, string? aiSummary, string? userNotes, 
             int? totalMinutes = null, int? productiveMinutes = null, int? activityCount = null, string? topCategory = null)
         {
             try
             {
                 using var db = _database.CreateDbContext();
-                var day = date.Date;
-                var existing = db.DailySummaries.FirstOrDefault(d => d.Date == day);
+                // Normalize to midnight
+                var target = new DateTimeOffset(date.Date, date.Offset);
+                var existing = db.DailySummaries.FirstOrDefault(d => d.Date == target);
                 if (existing != null)
                 {
                     if (aiSummary != null) existing.AiSummary = aiSummary;
@@ -592,7 +595,7 @@ namespace DayflowSharp.Services
                 {
                     var entity = new DailySummaryEntity
                     {
-                        Date = day,
+                        Date = target,
                         AiSummary = aiSummary,
                         UserNotes = userNotes,
                         TotalMinutes = totalMinutes,

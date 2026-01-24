@@ -67,7 +67,7 @@ namespace DayflowSharp.Services
         {
             try
             {
-                var now = DateTimeOffset.UtcNow;
+                var now = DateTimeOffset.Now;
 
                 var before = GetStats();
 

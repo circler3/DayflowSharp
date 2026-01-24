@@ -90,7 +90,7 @@ namespace DayflowSharp.Data
             {
                 b.ToTable("daily_summaries");
                 b.HasKey(e => e.Id);
-                b.Property(e => e.Date).HasColumnName("date"); // Using default date converter or implicit is fine, or explicit dateTimeConverter
+                b.Property(e => e.Date).HasColumnName("date").HasConversion(dateTimeOffsetConverter);
                 b.Property(e => e.AiSummary).HasColumnName("ai_summary");
                 b.Property(e => e.UserNotes).HasColumnName("user_notes");
                 b.Property(e => e.TotalMinutes).HasColumnName("total_minutes");

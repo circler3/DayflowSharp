@@ -97,7 +97,8 @@ namespace DayflowSharp.ViewModels
         [RelayCommand]
         private void Save()
         {
-            _storage.SaveDailySummary(SelectedDate, Summary, UserNotes);
+            var dateDto = new DateTimeOffset(SelectedDate, DateTimeOffset.Now.Offset);
+            _storage.SaveDailySummary(dateDto, Summary, UserNotes);
         }
 
         [RelayCommand]
@@ -111,7 +112,8 @@ namespace DayflowSharp.ViewModels
                 Chunks.Add(c);
             }
 
-            var summaryEntity = _storage.GetDailySummary(date);
+            var dateDto = new DateTimeOffset(date, DateTimeOffset.Now.Offset);
+            var summaryEntity = _storage.GetDailySummary(dateDto);
             if (summaryEntity != null)
             {
                 Summary = summaryEntity.AiSummary ?? string.Empty;
@@ -211,7 +213,8 @@ namespace DayflowSharp.ViewModels
             var date = SelectedDate;
             try
             {
-                var result = await _analysisService.GenerateDailySummaryForDateAsync(date, UserNotes, cancellationToken);
+                var dateDto = new DateTimeOffset(date, DateTimeOffset.Now.Offset);
+                var result = await _analysisService.GenerateDailySummaryForDateAsync(dateDto, UserNotes, cancellationToken);
                 if (!string.IsNullOrWhiteSpace(result))
                 {
                     Summary = result;
@@ -220,7 +223,7 @@ namespace DayflowSharp.ViewModels
                 else if (chunks.Count == 0)
                 {
                     Summary = "今天没有记录到活动。";
-                    _storage.SaveDailySummary(date, Summary, UserNotes, 0, 0, 0, null);
+                    _storage.SaveDailySummary(dateDto, Summary, UserNotes, 0, 0, 0, null);
                 }
             }
             catch (OperationCanceledException)

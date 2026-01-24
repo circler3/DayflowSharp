@@ -7,7 +7,7 @@ namespace DayflowSharp.Models
     {
         [Key]
         public long Id { get; set; }
-        public DateTime Date { get; set; }
+        public DateTimeOffset Date { get; set; }
         public string? AiSummary { get; set; }
         public string? UserNotes { get; set; }
         public int? TotalMinutes { get; set; }

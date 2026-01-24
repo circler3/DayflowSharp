@@ -434,25 +434,26 @@ namespace DayflowSharp.Services
             if (_lastDailySummaryRunDate.HasValue && _lastDailySummaryRunDate.Value.Date == today) return;
 
             // Check database to see if it already exists (persisted state)
-            var existing = _storage.GetDailySummary(today);
+            var todayDto = new DateTimeOffset(today, now.Offset);
+            var existing = _storage.GetDailySummary(todayDto);
             if (existing != null && !string.IsNullOrWhiteSpace(existing.AiSummary))
             {
                 // Mark as run for today (using local midnight offset)
-                _lastDailySummaryRunDate = new DateTimeOffset(today, now.Offset);
+                _lastDailySummaryRunDate = todayDto;
                 return;
             }
 
             Logger.Info($"[Daily Summary] Triggered at {now:HH:mm:ss} (Configured: {timeOfDay})");
-            await GenerateDailySummaryForDateAsync(today, null, cancellationToken).ConfigureAwait(false);
-            _lastDailySummaryRunDate = new DateTimeOffset(today, now.Offset);
+            await GenerateDailySummaryForDateAsync(todayDto, null, cancellationToken).ConfigureAwait(false);
+            _lastDailySummaryRunDate = todayDto;
         }
 
-        public async Task<string?> GenerateDailySummaryForDateAsync(DateTime date, string? userNotes = null, CancellationToken cancellationToken = default)
+        public async Task<string?> GenerateDailySummaryForDateAsync(DateTimeOffset date, string? userNotes = null, CancellationToken cancellationToken = default)
         {
             try
             {
                 var cfg = SafeLoadConfig();
-                var activities = _storage.GetActivitiesForDate(date).ToList();
+                var activities = _storage.GetActivitiesForDate(date.Date).ToList();
                 if (activities.Count == 0) return null;
 
                 // 1. Calculate Statistics
