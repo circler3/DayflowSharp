@@ -12,7 +12,6 @@ namespace DayflowSharp.Models
         public string FilePath { get; set; } = string.Empty;
         public int? DisplayId { get; set; }
         public long? FileSize { get; set; }
-        public DateTimeOffset? CreatedAt { get; set; }
 
         public string? WindowTitle { get; set; }
         public string? ProcessName { get; set; }

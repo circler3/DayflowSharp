@@ -24,8 +24,6 @@ namespace DayflowSharp.Mappers
         // Ignore source properties that are not mapped
         [MapperIgnoreSource(nameof(TimelineActivityEntity.Id))]
         [MapperIgnoreSource(nameof(TimelineActivityEntity.CategoryId))]
-        [MapperIgnoreSource(nameof(TimelineActivityEntity.CreatedAt))]
-        [MapperIgnoreSource(nameof(TimelineActivityEntity.UpdatedAt))]
         // Mapped via *Safe computed properties
         [MapperIgnoreSource(nameof(TimelineActivityEntity.TimelapsePath))]
         [MapperIgnoreSource(nameof(TimelineActivityEntity.Summary))]

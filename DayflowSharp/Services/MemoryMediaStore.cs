@@ -11,7 +11,6 @@ namespace DayflowSharp.Services
         {
             public required string Id { get; init; }
             public required byte[][] JpegFrames { get; init; }
-            public required DateTimeOffset CreatedAt { get; init; }
             public required DateTimeOffset Start { get; init; }
             public required DateTimeOffset End { get; init; }
             public long TotalBytes => (JpegFrames?.Sum(f => (long)(f?.Length ?? 0)) ?? 0);
@@ -27,7 +26,6 @@ namespace DayflowSharp.Services
             {
                 Id = id,
                 JpegFrames = jpegFrames,
-                CreatedAt = DateTimeOffset.UtcNow,
                 Start = start,
                 End = end
             };
@@ -79,7 +77,7 @@ namespace DayflowSharp.Services
                     var cutoff = now.AddMinutes(-maxKeepMinutes);
                     foreach (var kv in _entries)
                     {
-                        if (kv.Value.CreatedAt < cutoff)
+                        if (kv.Value.End < cutoff)
                         {
                             _entries.TryRemove(kv.Key, out _);
                         }
@@ -113,7 +111,7 @@ namespace DayflowSharp.Services
                     return;
                 }
 
-                var ordered = _entries.Values.OrderBy(e => e.CreatedAt).ToList();
+                var ordered = _entries.Values.OrderBy(e => e.End).ToList();
                 long totalBytes = 0;
                 foreach (var e in ordered) totalBytes += e.TotalBytes;
 

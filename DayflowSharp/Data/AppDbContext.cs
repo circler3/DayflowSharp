@@ -62,9 +62,6 @@ namespace DayflowSharp.Data
                 b.Property(e => e.ProjectName).HasColumnName("project_name");
                 b.Property(e => e.AppNames).HasColumnName("app_names");
                 b.Property(e => e.WindowTitle).HasColumnName("window_title");
-
-                b.Property(e => e.CreatedAt).HasColumnName("created_at").HasConversion(dateTimeOffsetConverter);
-                b.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasConversion(dateTimeOffsetConverter);
             });
 
             modelBuilder.Entity<TimelineCategoryEntity>(b =>
@@ -74,7 +71,6 @@ namespace DayflowSharp.Data
                 b.Property(e => e.Name).HasColumnName("name");
                 b.Property(e => e.Color).HasColumnName("color");
                 b.Property(e => e.Icon).HasColumnName("icon");
-                b.Property(e => e.CreatedAt).HasColumnName("created_at").HasConversion(dateTimeOffsetConverter);
             });
 
             modelBuilder.Entity<RecordingChunkEntity>(b =>
@@ -86,9 +82,8 @@ namespace DayflowSharp.Data
                 b.Property(e => e.FilePath).HasColumnName("file_path");
                 b.Property(e => e.DisplayId).HasColumnName("display_id");
                 b.Property(e => e.FileSize).HasColumnName("file_size");
-                b.Property(e => e.CreatedAt).HasColumnName("created_at").HasConversion(dateTimeOffsetConverter);
-                b.Property(e => e.WindowTitle).HasColumnName("window_title");
                 b.Property(e => e.ProcessName).HasColumnName("process_name");
+                b.Property(e => e.WindowTitle).HasColumnName("window_title");
             });
 
             modelBuilder.Entity<DailySummaryEntity>(b =>
@@ -102,8 +97,6 @@ namespace DayflowSharp.Data
                 b.Property(e => e.ProductiveMinutes).HasColumnName("productive_minutes");
                 b.Property(e => e.ActivityCount).HasColumnName("activity_count");
                 b.Property(e => e.TopCategory).HasColumnName("top_category");
-                b.Property(e => e.CreatedAt).HasColumnName("created_at").HasConversion(dateTimeOffsetConverter);
-                b.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasConversion(dateTimeOffsetConverter);
             });
         }
     }

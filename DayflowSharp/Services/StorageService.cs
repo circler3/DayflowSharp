@@ -155,7 +155,6 @@ namespace DayflowSharp.Services
                 foreach (var a in expiredActs)
                 {
                     a.TimelapsePath = null;
-                    a.UpdatedAt = DateTimeOffset.UtcNow;
                 }
 
                 if (expiredChunks.Count > 0 || expiredActs.Count > 0)
@@ -177,7 +176,6 @@ namespace DayflowSharp.Services
                 FilePath = filePath,
                 StartTime = start,
                 EndTime = end,
-                CreatedAt = DateTimeOffset.UtcNow,
                 WindowTitle = windowTitle,
                 ProcessName = processName
             };
@@ -233,7 +231,6 @@ namespace DayflowSharp.Services
                 foreach (var a in expiredActs)
                 {
                     a.TimelapsePath = null;
-                    a.UpdatedAt = DateTimeOffset.UtcNow;
                 }
 
                 if (expiredChunks.Count > 0 || expiredActs.Count > 0)
@@ -325,7 +322,6 @@ namespace DayflowSharp.Services
                     foreach (var activity in activities)
                     {
                         activity.TimelapsePath = null;
-                        activity.UpdatedAt = DateTimeOffset.UtcNow;
                     }
                     db.TimelineActivities.UpdateRange(activities);
 
@@ -590,7 +586,6 @@ namespace DayflowSharp.Services
                     if (activityCount.HasValue) existing.ActivityCount = activityCount.Value;
                     if (topCategory != null) existing.TopCategory = topCategory;
                     
-                    existing.UpdatedAt = DateTimeOffset.UtcNow;
                     db.DailySummaries.Update(existing);
                 }
                 else
@@ -603,9 +598,7 @@ namespace DayflowSharp.Services
                         TotalMinutes = totalMinutes,
                         ProductiveMinutes = productiveMinutes,
                         ActivityCount = activityCount,
-                        TopCategory = topCategory,
-                        CreatedAt = DateTimeOffset.UtcNow,
-                        UpdatedAt = DateTimeOffset.UtcNow
+                        TopCategory = topCategory
                     };
                     db.DailySummaries.Add(entity);
                 }
@@ -627,7 +620,6 @@ namespace DayflowSharp.Services
                 if (entity != null)
                 {
                     entity.Summary = summary;
-                    entity.UpdatedAt = DateTimeOffset.UtcNow;
                     db.TimelineActivities.Update(entity);
                     db.SaveChanges();
                 }
@@ -655,8 +647,7 @@ namespace DayflowSharp.Services
                         {
                             Name = categoryName,
                             Color = string.Empty,
-                            Icon = null,
-                            CreatedAt = DateTimeOffset.UtcNow
+                            Icon = null
                         };
                         db.TimelineCategories.Add(cat);
                         db.SaveChanges();
@@ -682,12 +673,10 @@ namespace DayflowSharp.Services
                     if (appNames != null) entity.AppNames = appNames;
                     if (windowTitle != null) entity.WindowTitle = windowTitle;
 
-                    entity.UpdatedAt = DateTimeOffset.UtcNow;
                     db.TimelineActivities.Update(entity);
                 }
                 else if (start.HasValue && end.HasValue)
                 {
-                    // Create new grouped activity
                     entity = new TimelineActivityEntity
                     {
                         TimelapsePath = timelapsePath ?? string.Empty, // Can be empty for grouped chunks
@@ -700,13 +689,11 @@ namespace DayflowSharp.Services
                         ProductivityScore = productivityScore,
                         ProjectName = projectName,
                         AppNames = appNames,
-                        WindowTitle = windowTitle,
-                        CreatedAt = DateTimeOffset.UtcNow
+                        WindowTitle = windowTitle
                     };
                     db.TimelineActivities.Add(entity);
                 }
                 
-                db.SaveChanges();
             }
             catch { }
         }

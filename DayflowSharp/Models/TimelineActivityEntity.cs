@@ -52,8 +52,5 @@ namespace DayflowSharp.Models
         public string? ProjectName { get; set; }
         public string? AppNames { get; set; } // JSON array or comma-separated
         public string? WindowTitle { get; set; } // Main window title
-
-        public DateTimeOffset CreatedAt { get; set; }
-        public DateTimeOffset? UpdatedAt { get; set; }
     }
 }
