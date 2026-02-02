@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.Messaging;
 using STimer = System.Timers.Timer;
@@ -9,18 +8,18 @@ namespace DayflowSharp.Services
     public sealed class RecordingHostService : IDisposable
     {
         private readonly StorageService _storage;
-        private readonly IMessenger _messenger;
         private readonly IMemoryMediaStore _memory;
+        private readonly IMessenger _messenger;
 
         private ScreenRecorder? _recorder;
         private STimer? _cleanupTimer;
         private Config _config;
 
-        public RecordingHostService(StorageService storage, IMessenger messenger, IMemoryMediaStore memory)
+        public RecordingHostService(StorageService storage, IMemoryMediaStore memory, IMessenger messenger)
         {
             _storage = storage;
-            _messenger = messenger;
             _memory = memory;
+            _messenger = messenger;
             _config = Config.Load();
 
             _messenger.Register<ConfigSavedMessage>(this, (_, __) => ReloadAndRestart());
@@ -68,23 +67,14 @@ namespace DayflowSharp.Services
         {
             StopRecorder();
 
-            var outDir = Path.Combine(Config.ConfigDir, "chunks", DateTime.Now.ToString("yyyyMMdd"));
-            if (!_config.Data.StoreRecordingsInMemory)
-            {
-                Directory.CreateDirectory(outDir);
-            }
-
             Func<bool> isIdle = () =>
                 _config.Recording.IgnoreIdle && IdleService.IsIdle(_config.Recording.IdleThresholdSeconds);
 
             _recorder = new ScreenRecorder(
-                outDir,
+                _memory,
                 _config.Recording.Fps,
                 _config.Recording.ChunkDurationSeconds,
-                isIdle,
-                _memory,
-                storeFramesInMemory: _config.Data.StoreRecordingsInMemory,
-                memImgRepresentativeFrameCount: _config.Data.MemImgRepresentativeFrameCount);
+                isIdle);
             _recorder.OnChunkSaved = (path, start, end) => _storage.SaveChunkRecord(path, start.DateTime, end.DateTime); // backwards compat
             _recorder.OnChunkSavedWithInfo = (path, start, end, title, process) => _storage.SaveChunkRecord(path, start, end, title, process);
             _recorder.OnIdleDeleted = _ => SendDashboardRefresh();
@@ -95,16 +85,7 @@ namespace DayflowSharp.Services
             _cleanupTimer.AutoReset = true;
             _cleanupTimer.Elapsed += (_, __) =>
             {
-                if (_config.Data.StoreRecordingsInMemory)
-                {
-                    _memory.Cleanup(_config.Data.TempMaxKeepMinutes, _config.Data.TempMaxMegabytes);
-                    _storage.PruneMissingRecordings(_config.Recording.RetentionDays);
-                }
-                else
-                {
-                    var chunksBaseDir = Path.Combine(Config.ConfigDir, "chunks");
-                    _storage.CleanupOldRecordings(_config.Recording.RetentionDays, chunksBaseDir);
-                }
+                _storage.CleanupMemoryStore(_config.Data.MemImgMaxKeepMinutes, _config.Data.MemImgMaxMegabytes);
             };
             _cleanupTimer.Start();
         }

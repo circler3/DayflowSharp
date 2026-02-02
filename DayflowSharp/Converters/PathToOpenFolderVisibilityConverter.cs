@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
+using DayflowSharp.Services;
 
 namespace DayflowSharp.Converters
 {
@@ -11,7 +12,7 @@ namespace DayflowSharp.Converters
         {
             var path = value as string;
             if (string.IsNullOrWhiteSpace(path)) return Visibility.Collapsed;
-            if (path.StartsWith("memimg://", StringComparison.OrdinalIgnoreCase)) return Visibility.Collapsed;
+            if (MemoryChunkPath.IsMemoryPath(path)) return Visibility.Collapsed;
             return Visibility.Visible;
         }
 

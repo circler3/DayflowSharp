@@ -24,12 +24,10 @@ namespace DayflowSharp
         bool AutoBackup = false,
         int BackupRetentionDays = 7,
         string BackupPath = "",
-        bool StoreRecordingsInMemory = false,
-        int TempMaxMegabytes = 2048,
-        int TempMaxKeepMinutes = 24 * 60,
         int MemImgRepresentativeFrameCount = 3,
-        bool UseInMemoryDatabase = false,
-        int DatabaseCheckpointMinutes = 24 * 60);
+        int DatabaseCheckpointMinutes = 24 * 60,
+        int MemImgMaxKeepMinutes = 60,
+        int MemImgMaxMegabytes = 0);
 
     public class Config
     {

@@ -7,21 +7,20 @@ namespace DayflowSharp.Services
 {
     public sealed class DatabaseCheckpointService : IDisposable
     {
-        private readonly AppDatabase _db;
+        private readonly StorageService _storage;
         private readonly Config _config;
         private STimer? _timer;
         private readonly SemaphoreSlim _gate = new(1, 1);
 
-        public DatabaseCheckpointService(AppDatabase db, Config config)
+        public DatabaseCheckpointService(StorageService storage, Config config)
         {
-            _db = db;
+            _storage = storage;
             _config = config;
         }
 
         public void Start()
         {
             if (_timer != null) return;
-            if (!_db.UseInMemory) return;
 
             var minutes = _config.Data.DatabaseCheckpointMinutes;
             if (minutes <= 0) minutes = 24 * 60;
@@ -38,7 +37,7 @@ namespace DayflowSharp.Services
 
             _ = Task.Run(() =>
             {
-                try { _db.CheckpointToDisk(); }
+                try { _storage.FlushPendingWrites(); }
                 catch (Exception ex) { Logger.Warn($"DatabaseCheckpointService checkpoint failed: {ex.Message}"); }
                 finally { _gate.Release(); }
             });
@@ -50,7 +49,7 @@ namespace DayflowSharp.Services
             try { _timer?.Dispose(); } catch { }
             _timer = null;
 
-            try { _db.CheckpointToDisk(); } catch { }
+            try { _storage.FlushPendingWrites(); } catch { }
         }
     }
 }

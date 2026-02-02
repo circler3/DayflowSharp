@@ -17,10 +17,8 @@ namespace DayflowSharp.Converters
 
             try
             {
-                if (path.StartsWith("memimg://", StringComparison.OrdinalIgnoreCase))
+                if (MemoryChunkPath.TryExtractId(path, out var id))
                 {
-                    var id = path.Substring("memimg://".Length);
-
                     if (System.Windows.Application.Current is not App app) return null;
                     var store = app.Services.GetService(typeof(IMemoryMediaStore)) as IMemoryMediaStore;
                     if (store == null) return null;
@@ -64,40 +62,8 @@ namespace DayflowSharp.Converters
                     ext.Equals(".mov", StringComparison.OrdinalIgnoreCase) ||
                     ext.Equals(".wmv", StringComparison.OrdinalIgnoreCase))
                 {
-                    var previewPath = GetPreviewPath(path);
-
-                    // Prefer cached preview image if present.
-                    if (!string.IsNullOrWhiteSpace(previewPath) && File.Exists(previewPath))
-                    {
-                        var bmp = new BitmapImage();
-                        bmp.BeginInit();
-                        bmp.CacheOption = BitmapCacheOption.OnLoad;
-                        bmp.UriSource = new Uri(previewPath, UriKind.Absolute);
-                        bmp.EndInit();
-                        bmp.Freeze();
-                        return bmp as ImageSource;
-                    }
-
-                    // Fallback: extract once and best-effort write cache.
                     var bytes = VideoFrameExtractor.ExtractKeyFrameJpegBytes(path);
                     if (bytes == null || bytes.Length == 0) return null;
-
-                    if (!string.IsNullOrWhiteSpace(previewPath))
-                    {
-                        try
-                        {
-                            var dir = Path.GetDirectoryName(previewPath);
-                            if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
-
-                            // Avoid rewriting if another thread already created it.
-                            if (!File.Exists(previewPath)) File.WriteAllBytes(previewPath, bytes);
-                        }
-                        catch
-                        {
-                            // ignore cache write failures
-                        }
-                    }
-
                     return LoadBitmapFromBytes(bytes);
                 }
 
@@ -121,21 +87,6 @@ namespace DayflowSharp.Converters
                 bmp.EndInit();
                 bmp.Freeze();
                 return bmp as ImageSource;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        private static string? GetPreviewPath(string videoPath)
-        {
-            try
-            {
-                var dir = Path.GetDirectoryName(videoPath);
-                var name = Path.GetFileNameWithoutExtension(videoPath);
-                if (string.IsNullOrWhiteSpace(dir) || string.IsNullOrWhiteSpace(name)) return null;
-                return Path.Combine(dir, name + ".preview.jpg");
             }
             catch
             {

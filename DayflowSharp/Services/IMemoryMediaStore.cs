@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace DayflowSharp.Services
 {
@@ -9,6 +10,6 @@ namespace DayflowSharp.Services
         bool Contains(string id);
         bool Delete(string id);
         (int Items, long TotalBytes) GetStats();
-        void Cleanup(int maxKeepMinutes, int maxMegabytes);
+        IEnumerable<string> Cleanup(int maxKeepMinutes, int maxMegabytes);
     }
 }

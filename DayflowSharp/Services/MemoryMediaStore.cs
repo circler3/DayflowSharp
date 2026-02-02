@@ -63,81 +63,59 @@ namespace DayflowSharp.Services
             return (_entries.Count, total);
         }
 
-        public void Cleanup(int maxKeepMinutes, int maxMegabytes)
+        public IEnumerable<string> Cleanup(int maxKeepMinutes, int maxMegabytes)
         {
+            var removedIds = new List<string>();
             try
             {
                 var now = DateTimeOffset.Now;
-
-                var before = GetStats();
+                var removedBytes = 0L;
 
                 // 1) Time-based cleanup
                 if (maxKeepMinutes > 0)
                 {
                     var cutoff = now.AddMinutes(-maxKeepMinutes);
-                    foreach (var kv in _entries)
+                    foreach (var kv in _entries.ToList())
                     {
-                        if (kv.Value.End < cutoff)
+                        if (kv.Value.End < cutoff && _entries.TryRemove(kv.Key, out var removed))
                         {
-                            _entries.TryRemove(kv.Key, out _);
+                            removedIds.Add(kv.Key);
+                            removedBytes += removed.TotalBytes;
                         }
                     }
-                }
-                else if (maxKeepMinutes == 0)
-                {
-                    // 0 means keep nothing
-                    _entries.Clear();
-                    var cleared = before.Items;
-                    if (cleared > 0)
-                    {
-                        Logger.Info($"MemoryMediaStore.Cleanup cleared all: removedItems={cleared}, removedMB={(before.TotalBytes / 1024.0 / 1024.0):F1}");
-                    }
-                    return;
                 }
 
                 // 2) Size-based cleanup
-                var maxBytes = maxMegabytes <= 0 ? 0 : (long)maxMegabytes * 1024L * 1024L;
-                if (maxBytes == 0)
+                if (maxMegabytes > 0)
                 {
-                    if (maxMegabytes == 0)
+                    var maxBytes = (long)maxMegabytes * 1024L * 1024L;
+                    var ordered = _entries.Values.OrderBy(e => e.End).ToList();
+                    long totalBytes = ordered.Sum(e => e.TotalBytes);
+
+                    foreach (var e in ordered)
                     {
-                        _entries.Clear();
-                        var cleared = before.Items;
-                        if (cleared > 0)
+                        if (totalBytes <= maxBytes) break;
+                        if (_entries.TryRemove(e.Id, out var removed))
                         {
-                            Logger.Info($"MemoryMediaStore.Cleanup cleared all (maxMB=0): removedItems={cleared}, removedMB={(before.TotalBytes / 1024.0 / 1024.0):F1}");
+                            totalBytes -= removed.TotalBytes;
+                            removedIds.Add(e.Id);
+                            removedBytes += removed.TotalBytes;
                         }
                     }
-                    return;
                 }
 
-                var ordered = _entries.Values.OrderBy(e => e.End).ToList();
-                long totalBytes = 0;
-                foreach (var e in ordered) totalBytes += e.TotalBytes;
-
-                if (totalBytes <= maxBytes) return;
-
-                foreach (var e in ordered)
+                if (removedIds.Count > 0)
                 {
-                    if (totalBytes <= maxBytes) break;
-                    if (_entries.TryRemove(e.Id, out var removed))
-                    {
-                        totalBytes -= removed.TotalBytes;
-                    }
-                }
-
-                var after = GetStats();
-                var removedItems = before.Items - after.Items;
-                var removedBytes = before.TotalBytes - after.TotalBytes;
-                if (removedItems > 0)
-                {
-                    Logger.Info($"MemoryMediaStore.Cleanup removedItems={removedItems}, removedMB={(removedBytes / 1024.0 / 1024.0):F1}, remainingItems={after.Items}, remainingMB={(after.TotalBytes / 1024.0 / 1024.0):F1}");
+                    var after = GetStats();
+                    Logger.Info($"MemoryMediaStore.Cleanup removedItems={removedIds.Count}, removedMB={(removedBytes / 1024.0 / 1024.0):F1}, remainingItems={after.Items}, remainingMB={(after.TotalBytes / 1024.0 / 1024.0):F1}");
                 }
             }
             catch (Exception ex)
             {
                 Logger.Warn($"MemoryMediaStore.Cleanup failed: {ex.Message}");
             }
+
+            return removedIds;
         }
     }
 }

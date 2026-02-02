@@ -65,12 +65,10 @@ namespace DayflowSharp.ViewModels
 
             // Data
             AutoBackup = _config.Data.AutoBackup;
-            StoreRecordingsInMemory = _config.Data.StoreRecordingsInMemory;
-            TempMaxMegabytes = _config.Data.TempMaxMegabytes;
-            TempMaxKeepMinutes = _config.Data.TempMaxKeepMinutes;
             MemImgRepresentativeFrameCount = _config.Data.MemImgRepresentativeFrameCount;
-            UseInMemoryDatabase = _config.Data.UseInMemoryDatabase;
             DatabaseCheckpointMinutes = _config.Data.DatabaseCheckpointMinutes;
+            MemImgMaxKeepMinutes = _config.Data.MemImgMaxKeepMinutes;
+            MemImgMaxMegabytes = _config.Data.MemImgMaxMegabytes;
         }
 
         // Design-time / fallback constructor (no DB operations; avoids hard dependencies)
@@ -115,12 +113,10 @@ namespace DayflowSharp.ViewModels
 
             // Data
             AutoBackup = _config.Data.AutoBackup;
-            StoreRecordingsInMemory = _config.Data.StoreRecordingsInMemory;
-            TempMaxMegabytes = _config.Data.TempMaxMegabytes;
-            TempMaxKeepMinutes = _config.Data.TempMaxKeepMinutes;
             MemImgRepresentativeFrameCount = _config.Data.MemImgRepresentativeFrameCount;
-            UseInMemoryDatabase = _config.Data.UseInMemoryDatabase;
             DatabaseCheckpointMinutes = _config.Data.DatabaseCheckpointMinutes;
+            MemImgMaxKeepMinutes = _config.Data.MemImgMaxKeepMinutes;
+            MemImgMaxMegabytes = _config.Data.MemImgMaxMegabytes;
         }
 
         // Recording properties
@@ -200,27 +196,16 @@ namespace DayflowSharp.ViewModels
         private bool autoBackup;
 
         [ObservableProperty]
-        private bool storeRecordingsInMemory;
-
-        [ObservableProperty]
-        private int tempMaxMegabytes;
-
-        [ObservableProperty]
-        private int tempMaxKeepMinutes;
-
-        [ObservableProperty]
         private int memImgRepresentativeFrameCount;
-
-        [ObservableProperty]
-        private bool useInMemoryDatabase;
 
         [ObservableProperty]
         private int databaseCheckpointMinutes;
 
-        partial void OnStoreRecordingsInMemoryChanged(bool value)
-        {
-            if (!value) UseInMemoryDatabase = false;
-        }
+        [ObservableProperty]
+        private int memImgMaxKeepMinutes;
+
+        [ObservableProperty]
+        private int memImgMaxMegabytes;
 
         private static int Clamp123(int value)
         {
@@ -233,6 +218,12 @@ namespace DayflowSharp.ViewModels
         {
             // Keep it simple: must be at least 1 minute.
             if (value < 1) return 1;
+            return value;
+        }
+
+        private static int ClampNonNegative(int value)
+        {
+            if (value < 0) return 0;
             return value;
         }
 
@@ -324,8 +315,6 @@ namespace DayflowSharp.ViewModels
         [RelayCommand]
         private void Save()
         {
-            var oldUseInMemoryDb = _config.Data.UseInMemoryDatabase;
-
             _config.Recording = _config.Recording with
             {
                 Fps = this.Fps,
@@ -364,22 +353,16 @@ namespace DayflowSharp.ViewModels
             _config.Data = _config.Data with
             {
                 AutoBackup = this.AutoBackup,
-                StoreRecordingsInMemory = this.StoreRecordingsInMemory,
-                TempMaxMegabytes = this.TempMaxMegabytes,
-                TempMaxKeepMinutes = this.TempMaxKeepMinutes,
                 MemImgRepresentativeFrameCount = Clamp123(this.MemImgRepresentativeFrameCount),
-                UseInMemoryDatabase = this.StoreRecordingsInMemory && this.UseInMemoryDatabase,
-                DatabaseCheckpointMinutes = ClampCheckpointMinutes(this.DatabaseCheckpointMinutes)
+                DatabaseCheckpointMinutes = ClampCheckpointMinutes(this.DatabaseCheckpointMinutes),
+                MemImgMaxKeepMinutes = ClampNonNegative(this.MemImgMaxKeepMinutes),
+                MemImgMaxMegabytes = ClampNonNegative(this.MemImgMaxMegabytes)
             };
 
             _config.Save();
             ConfigSaved?.Invoke(this, EventArgs.Empty);
             try { _messenger?.Send(new ConfigSavedMessage()); } catch { }
 
-            if (oldUseInMemoryDb != _config.Data.UseInMemoryDatabase)
-            {
-                _dialogs.ShowInfo("设置已保存。内存数据库模式的变更需要重启应用后生效。", "提示");
-            }
         }
     }
 }

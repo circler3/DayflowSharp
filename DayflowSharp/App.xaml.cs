@@ -20,6 +20,7 @@ namespace DayflowSharp
         private AnalysisSchedulerService? _analysis;
         private AppDatabase? _database;
         private DatabaseCheckpointService? _dbCheckpoint;
+        private StorageService? _storage;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -42,6 +43,7 @@ namespace DayflowSharp
             Services = services.BuildServiceProvider();
 
             // Start background services
+            _storage = Services.GetRequiredService<StorageService>();
             _database = Services.GetRequiredService<AppDatabase>();
             _database.Initialize();
             _dbCheckpoint = Services.GetRequiredService<DatabaseCheckpointService>();
@@ -87,7 +89,7 @@ namespace DayflowSharp
             try { _analysis?.Dispose(); } catch { }
             try { _recording?.Dispose(); } catch { }
             try { _dbCheckpoint?.Dispose(); } catch { }
-            try { _database?.CheckpointToDisk(); } catch { }
+            try { _storage?.FlushPendingWrites(); } catch { }
 
             try
             {
@@ -98,7 +100,7 @@ namespace DayflowSharp
 
         protected override void OnExit(ExitEventArgs e)
         {
-            // Ensure RAM-mode data is persisted even on normal exit.
+            // Ensure buffered writes flush even on normal exit.
             TryFlushForSystemShutdown("App Exit");
 
             try { _analysis?.Dispose(); } catch { }
@@ -119,10 +121,11 @@ namespace DayflowSharp
             services.AddSingleton<Config>(_ => Config.Load());
             services.AddSingleton<Services.AppDatabase>();
             services.AddSingleton<Services.DatabaseCheckpointService>();
+            services.AddSingleton<Services.IMemoryMediaStore, Services.MemoryMediaStore>();
             services.AddSingleton<Services.StorageService>(sp => new Services.StorageService(
                 Config.ConfigDir,
                 sp.GetRequiredService<Mappers.ActivityMapper>(),
-                sp.GetService<Services.IMemoryMediaStore>(),
+                sp.GetRequiredService<Services.IMemoryMediaStore>(),
                 sp.GetRequiredService<Services.AppDatabase>()));
 
             // Register IMessenger (CommunityToolkit) so ViewModels and Views can communicate
@@ -132,9 +135,6 @@ namespace DayflowSharp
             services.AddSingleton<Services.IDialogService, Services.WpfDialogService>();
             services.AddSingleton<Services.IFileDialogService, Services.WpfFileDialogService>();
             services.AddSingleton<Services.IAppLifetimeService, Services.AppLifetimeService>();
-
-            // In-memory media store + local server
-            services.AddSingleton<Services.IMemoryMediaStore, Services.MemoryMediaStore>();
 
             // Background services
             services.AddSingleton<RecordingHostService>();

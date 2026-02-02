@@ -8,8 +8,6 @@
              locator:ViewModelLocator.AutoWireViewModel="True">
     
     <UserControl.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
-
         <x:Array x:Key="OneToThree" Type="sys:Int32">
             <sys:Int32>1</sys:Int32>
             <sys:Int32>2</sys:Int32>
@@ -290,24 +288,6 @@
                 <StackPanel>
                     <CheckBox Content="每日自动备份数据库" IsChecked="{Binding AutoBackup, Mode=TwoWay}" Margin="0,0,0,12"/>
 
-                    <CheckBox Content="存储录像到内存（实验）" IsChecked="{Binding StoreRecordingsInMemory, Mode=TwoWay}" Margin="0,0,0,8"/>
-
-                    <Grid Margin="0,0,0,12" Visibility="{Binding StoreRecordingsInMemory, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" SharedSizeGroup="Label"/>
-                            <ColumnDefinition Width="120"/>
-                            <ColumnDefinition Width="24"/>
-                            <ColumnDefinition Width="Auto" SharedSizeGroup="Label"/>
-                            <ColumnDefinition Width="140"/>
-                        </Grid.ColumnDefinitions>
-
-                        <TextBlock Grid.Column="0" Text="最大占用(MB):"/>
-                        <TextBox Grid.Column="1" Text="{Binding TempMaxMegabytes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-
-                        <TextBlock Grid.Column="3" Text="最大保存时间(分钟):"/>
-                        <TextBox Grid.Column="4" Text="{Binding TempMaxKeepMinutes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                    </Grid>
-
                     <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="Label"/>
@@ -318,18 +298,29 @@
                         <ComboBox Grid.Column="1" Width="120" ItemsSource="{StaticResource OneToThree}" SelectedItem="{Binding MemImgRepresentativeFrameCount, Mode=TwoWay}"/>
                     </Grid>
 
-                    <CheckBox Content="使用内存数据库（实验）" IsChecked="{Binding UseInMemoryDatabase, Mode=TwoWay}"
-                             Margin="0,0,0,12"
-                             Visibility="{Binding StoreRecordingsInMemory, Converter={StaticResource BoolToVisibilityConverter}}"/>
-
-                    <Grid Margin="0,0,0,12" Visibility="{Binding UseInMemoryDatabase, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="Label"/>
                             <ColumnDefinition Width="120"/>
                         </Grid.ColumnDefinitions>
 
-                        <TextBlock Grid.Column="0" Text="数据库写回间隔(分钟):"/>
+                        <TextBlock Grid.Column="0" Text="数据库写入批处理间隔(分钟):" ToolTip="该值越大，磁盘写入越少。"/>
                         <ComboBox Grid.Column="1" Width="120" ItemsSource="{StaticResource CheckpointMinutesOptions}" SelectedItem="{Binding DatabaseCheckpointMinutes, Mode=TwoWay}"/>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Label"/>
+                            <ColumnDefinition Width="120"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Label"/>
+                            <ColumnDefinition Width="120"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0" Text="内存片段保留(分钟):" ToolTip="0 表示不限制保留时长。"/>
+                        <TextBox Grid.Column="1" Width="120" Text="{Binding MemImgMaxKeepMinutes, Mode=TwoWay}"/>
+
+                        <TextBlock Grid.Column="2" Text="内存占用上限(MB):" ToolTip="0 表示不限制总大小。" Margin="16,0,0,0"/>
+                        <TextBox Grid.Column="3" Width="120" Text="{Binding MemImgMaxMegabytes, Mode=TwoWay}"/>
                     </Grid>
                     
                     <StackPanel Orientation="Horizontal">
