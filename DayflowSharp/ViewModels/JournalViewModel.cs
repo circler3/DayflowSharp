@@ -220,7 +220,7 @@ namespace DayflowSharp.ViewModels
                     Summary = result;
                     LoadForDateCommand.Execute(date);
                 }
-                else if (chunks.Count == 0)
+                else if (Chunks.Count == 0)
                 {
                     Summary = "今天没有记录到活动。";
                     _storage.SaveDailySummary(dateDto, Summary, UserNotes, 0, 0, 0, null);

@@ -105,6 +105,15 @@ namespace DayflowSharp.Services
             {
                 if (cancellationToken.IsCancellationRequested) return;
 
+                try
+                {
+                    _storage.FlushPendingWrites();
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn($"[Scheduled Analysis] Failed to flush pending chunks: {ex.Message}");
+                }
+
                 var date = DateTime.Today;
                 var unanalyzedChunks = _storage.GetUnanalyzedChunks(date);
                 Logger.Info($"[Scheduled Analysis] Found {unanalyzedChunks.Count} unanalyzed chunks for {date:yyyy-MM-dd}");
@@ -218,28 +227,16 @@ namespace DayflowSharp.Services
                     if (cancellationToken.IsCancellationRequested) return;
                     if (chunkBudget <= 0) continue;
 
-                    if (chunk.FilePath.StartsWith("memimg://", StringComparison.OrdinalIgnoreCase))
+                    if (!chunk.FilePath.StartsWith("memimg://", StringComparison.OrdinalIgnoreCase))
                     {
-                        var id = chunk.FilePath.Substring("memimg://".Length);
-                        if (_memory != null && _memory.TryGetJpegFrames(id, out var jpegs) && jpegs.Length > 0)
-                        {
-                            AddSelectedFrames(imagesBase64, jpegs, chunkBudget, cancellationToken);
-                        }
                         continue;
                     }
 
-                        if (cancellationToken.IsCancellationRequested) return;
-                    var rep = ClampMinMax(representativeFrameCount, 1, 3);
-                    var extracted = VideoFrameExtractor.ExtractFramesBase64(chunk.FilePath, rep);
-                    if (extracted.Count > 0)
+                    if (cancellationToken.IsCancellationRequested) return;
+                    var id = chunk.FilePath.Substring("memimg://".Length);
+                    if (_memory != null && _memory.TryGetJpegFrames(id, out var jpegs) && jpegs.Length > 0)
                     {
-                        var selected = SelectIndices(extracted.Count, ClampMinMax(chunkBudget, 1, 3));
-                        foreach (var idx in selected)
-                        {
-                                if (cancellationToken.IsCancellationRequested) return;
-                            if (idx >= 0 && idx < extracted.Count)
-                                imagesBase64.Add(extracted[idx]);
-                        }
+                        AddSelectedFrames(imagesBase64, jpegs, chunkBudget, cancellationToken);
                     }
                 }
 
@@ -290,62 +287,68 @@ namespace DayflowSharp.Services
                     return;
                 }
 
-                try
-                {
-                    var json = ExtractJsonObject(result);
-
-                    using var doc = JsonDocument.Parse(json);
-                    var root = doc.RootElement;
-
-                    string title = "";
-                    string summary = "";
-                    string categoryRaw = "";
-                    string? tags = null;
-                    int? productivityScore = null;
-                    string? projectName = null;
-                    string? appNames = null;
-
-                    if (root.ValueKind == JsonValueKind.Object)
+                    try
                     {
-                        if (root.TryGetProperty("title", out var t)) title = t.GetString() ?? "";
-                        if (root.TryGetProperty("summary", out var s)) summary = s.GetString() ?? "";
-                        if (root.TryGetProperty("category", out var c)) categoryRaw = c.GetString() ?? "";
+                        var json = ExtractJsonObject(result);
 
-                        if (root.TryGetProperty("tags", out var tg) && tg.ValueKind == JsonValueKind.Array)
-                            tags = tg.GetRawText();
+                        using var doc = JsonDocument.Parse(json);
+                        var root = doc.RootElement;
 
-                        if (root.TryGetProperty("productivity_score", out var ps)
-                            && ps.ValueKind == JsonValueKind.Number
-                            && ps.TryGetInt32(out var score))
-                            productivityScore = score;
+                        string title = "";
+                        string summary = "";
+                        string categoryRaw = "";
+                        string? tags = null;
+                        int? productivityScore = null;
+                        string? projectName = null;
+                        string? appNames = null;
 
-                        if (root.TryGetProperty("project_name", out var pn)) projectName = pn.GetString();
+                        if (root.ValueKind == JsonValueKind.Object)
+                        {
+                            if (root.TryGetProperty("title", out var t)) title = t.GetString() ?? "";
+                            if (root.TryGetProperty("summary", out var s)) summary = s.GetString() ?? "";
+                            if (root.TryGetProperty("category", out var c)) categoryRaw = c.GetString() ?? "";
 
-                        if (root.TryGetProperty("app_names", out var an) && an.ValueKind == JsonValueKind.Array)
-                            appNames = an.GetRawText();
+                            if (root.TryGetProperty("tags", out var tg) && tg.ValueKind == JsonValueKind.Array)
+                                tags = tg.GetRawText();
+
+                            if (root.TryGetProperty("productivity_score", out var ps)
+                                && ps.ValueKind == JsonValueKind.Number
+                                && ps.TryGetInt32(out var score))
+                                productivityScore = score;
+
+                            if (root.TryGetProperty("project_name", out var pn)) projectName = pn.GetString();
+
+                            if (root.TryGetProperty("app_names", out var an) && an.ValueKind == JsonValueKind.Array)
+                                appNames = an.GetRawText();
+                        }
+
+                        // Fallback to captured metadata if AI didn't return app names or project name
+                        if (string.IsNullOrWhiteSpace(appNames) && !string.IsNullOrWhiteSpace(firstChunk.ProcessName))
+                        {
+                            try 
+                            { 
+                                appNames = System.Text.Json.JsonSerializer.Serialize(new[] { firstChunk.ProcessName }); 
+                            } catch { }
+                        }
+
+                        if (string.IsNullOrWhiteSpace(title)) title = "未命名活动";
+
+                        var category = Services.AI.PromptTemplates.ParseCategory(categoryRaw);
+
+                        _storage.SaveActivityAnalysis(firstChunk.FilePath, title, summary, category, startTime, endTime, tags, productivityScore, projectName, appNames, firstChunk.WindowTitle);
+                        Logger.Info($"[Scheduled Analysis] Saved analysis for session {startTime:HH:mm}");
                     }
-
-                    // Fallback to captured metadata if AI didn't return app names or project name
-                    if (string.IsNullOrWhiteSpace(appNames) && !string.IsNullOrWhiteSpace(firstChunk.ProcessName))
+                    catch (Exception parseEx)
                     {
-                        try 
-                        { 
-                            appNames = System.Text.Json.JsonSerializer.Serialize(new[] { firstChunk.ProcessName }); 
-                        } catch { }
+                        Logger.Error($"[Scheduled Analysis] Failed to parse JSON: {parseEx.Message}");
+                        var fallback = ParseLooseAnalysisResult(result);
+                        var title = !string.IsNullOrWhiteSpace(fallback.Title) ? fallback.Title : "分析结果(非JSON)";
+                        var summary = !string.IsNullOrWhiteSpace(fallback.Summary) ? fallback.Summary : fallback.RawText;
+                        var category = Services.AI.PromptTemplates.ParseCategory(fallback.Category ?? "其他");
+                        if (string.IsNullOrWhiteSpace(summary)) summary = fallback.RawText;
+                        _storage.SaveActivityAnalysis(firstChunk.FilePath, title, summary, category, startTime, endTime, fallback.Tags, fallback.ProductivityScore, fallback.ProjectName, fallback.AppNames, firstChunk.WindowTitle);
+                        Logger.Info($"[Scheduled Analysis] Saved loose analysis for session {startTime:HH:mm}");
                     }
-
-                    if (string.IsNullOrWhiteSpace(title)) title = "未命名活动";
-
-                    var category = Services.AI.PromptTemplates.ParseCategory(categoryRaw);
-
-                    _storage.SaveActivityAnalysis(firstChunk.FilePath, title, summary, category, startTime, endTime, tags, productivityScore, projectName, appNames, firstChunk.WindowTitle);
-                    Logger.Info($"[Scheduled Analysis] Saved analysis for session {startTime:HH:mm}");
-                }
-                catch (Exception parseEx)
-                {
-                    Logger.Error($"[Scheduled Analysis] Failed to parse JSON: {parseEx.Message}");
-                    _storage.SaveActivityAnalysis(firstChunk.FilePath, "分析结果(非JSON)", result.Trim(), "其他", startTime, endTime);
-                }
             }
             catch (Exception ex)
             {
@@ -433,6 +436,76 @@ namespace DayflowSharp.Services
             if (s2 >= 0 && e2 > s2) return json.Substring(s2, e2 - s2 + 1);
 
             return json;
+        }
+
+        private static LooseAnalysisResult ParseLooseAnalysisResult(string text)
+        {
+            var result = new LooseAnalysisResult { RawText = text?.Trim() ?? string.Empty };
+            if (string.IsNullOrWhiteSpace(result.RawText)) return result;
+
+            var lines = result.RawText.Replace("\r", string.Empty).Split('\n');
+            foreach (var line in lines)
+            {
+                var trimmed = line.Trim();
+                if (string.IsNullOrEmpty(trimmed)) continue;
+
+                var delimiterIndex = trimmed.IndexOf(':');
+                if (delimiterIndex <= 0)
+                {
+                    delimiterIndex = trimmed.IndexOf('=');
+                }
+
+                if (delimiterIndex <= 0) continue;
+
+                var key = trimmed.Substring(0, delimiterIndex).Trim().Trim('"', '\'', ' ');
+                var value = trimmed.Substring(delimiterIndex + 1).Trim().Trim('"', '\'', ' ');
+                if (string.IsNullOrEmpty(value)) continue;
+
+                switch (key.ToLowerInvariant())
+                {
+                    case "title":
+                        if (string.IsNullOrEmpty(result.Title)) result.Title = value;
+                        break;
+                    case "summary":
+                        if (string.IsNullOrEmpty(result.Summary)) result.Summary = value;
+                        break;
+                    case "category":
+                        if (string.IsNullOrEmpty(result.Category)) result.Category = value;
+                        break;
+                    case "tags":
+                        if (string.IsNullOrEmpty(result.Tags)) result.Tags = value;
+                        break;
+                    case "project_name":
+                    case "project":
+                        if (string.IsNullOrEmpty(result.ProjectName)) result.ProjectName = value;
+                        break;
+                    case "app_names":
+                    case "apps":
+                        if (string.IsNullOrEmpty(result.AppNames)) result.AppNames = value;
+                        break;
+                    case "productivity_score":
+                    case "productivity":
+                        if (!result.ProductivityScore.HasValue && int.TryParse(value, out var score))
+                        {
+                            result.ProductivityScore = score;
+                        }
+                        break;
+                }
+            }
+
+            return result;
+        }
+
+        private sealed class LooseAnalysisResult
+        {
+            public string RawText { get; init; } = string.Empty;
+            public string? Title { get; set; }
+            public string? Summary { get; set; }
+            public string? Category { get; set; }
+            public string? Tags { get; set; }
+            public int? ProductivityScore { get; set; }
+            public string? ProjectName { get; set; }
+            public string? AppNames { get; set; }
         }
 
         private async Task CheckAndRunDailySummaryAsync(Config cfg, CancellationToken cancellationToken)

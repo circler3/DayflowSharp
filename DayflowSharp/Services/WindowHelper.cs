@@ -44,7 +44,7 @@ namespace DayflowSharp.Services
                     return new WindowInfo(title, processName);
                 }
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 // ignore
             }

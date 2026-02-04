@@ -203,61 +203,6 @@ namespace DayflowSharp.Services
             // Analysis service will group chunks and create activities later.
         }
 
-        public void CleanupOldRecordings(int retentionDays, string chunksBaseDir)
-        {
-            // 1. Calculate expiration date
-            var expireDate = DateTime.Today.AddDays(-retentionDays);
-
-            // 2. Delete expired chunk folders
-            try
-            {
-                if (Directory.Exists(chunksBaseDir))
-                {
-                    foreach (var dir in Directory.GetDirectories(chunksBaseDir))
-                    {
-                        var name = Path.GetFileName(dir);
-                        if (DateTime.TryParseExact(name, "yyyyMMdd", null, System.Globalization.DateTimeStyles.None, out var folderDate))
-                        {
-                            if (folderDate < expireDate)
-                            {
-                                try { Directory.Delete(dir, true); } catch { }
-                            }
-                        }
-                    }
-                }
-            }
-            catch { }
-
-            // 3. Delete DB records
-            try
-            {
-                using var db = _database.CreateDbContext();
-                // Compare with DateTime because expireDate is DateTime. Implicit conversion works if StartTime is DateTimeOffset? 
-                // Better convert expireDate to DateTimeOffset
-                var expireDto = new DateTimeOffset(expireDate, DateTimeOffset.Now.Offset);
-
-                // Delete expired chunk records
-                var expiredChunks = db.RecordingChunks.Where(r => r.StartTime < expireDto).ToList();
-                if (expiredChunks.Count > 0)
-                {
-                    db.RecordingChunks.RemoveRange(expiredChunks);
-                }
-
-                // Clear timelapse path
-                var expiredActs = db.TimelineActivities.Where(a => a.StartTime < expireDto && !string.IsNullOrWhiteSpace(a.TimelapsePath)).ToList();
-                foreach (var a in expiredActs)
-                {
-                    a.TimelapsePath = null;
-                }
-
-                if (expiredChunks.Count > 0 || expiredActs.Count > 0)
-                {
-                    db.SaveChanges();
-                }
-            }
-            catch { }
-        }
-
         public void CleanupMemoryStore(int maxKeepMinutes, int maxMegabytes)
         {
             if (_memory == null) return;
@@ -341,56 +286,6 @@ namespace DayflowSharp.Services
             }
         }
 
-        public IEnumerable<(string path, DateTimeOffset start, DateTimeOffset end)> GetChunksForDate(DateTime date)
-        {
-            using var db = _database.CreateDbContext();
-            // Create local range from input date
-            var localStart = new DateTimeOffset(date.Date, DateTimeOffset.Now.Offset);
-            var localEnd = localStart.AddDays(1);
-
-            var q = db.RecordingChunks
-                .Where(r => r.StartTime >= localStart && r.StartTime < localEnd)
-                .OrderBy(r => r.StartTime)
-                .Select(r => new { r.FilePath, r.StartTime, r.EndTime })
-                .AsEnumerable();
-
-            foreach (var row in q)
-            {
-                yield return (row.FilePath, row.StartTime, row.EndTime);
-            }
-        }
-
-        public (int count, TimeSpan totalDuration) GetTodayStats()
-        {
-            var localStart = new DateTimeOffset(DateTime.Today, DateTimeOffset.Now.Offset);
-            var localEnd = localStart.AddDays(1);
-
-            using var db = _database.CreateDbContext();
-            var q = db.RecordingChunks.Where(r => r.StartTime >= localStart && r.StartTime < localEnd).ToList();
-            int count = 0; TimeSpan total = TimeSpan.Zero;
-            foreach (var r in q)
-            {
-                count++;
-                var s = r.StartTime;
-                var e = r.EndTime;
-                var dur = e - s;
-                if (dur > TimeSpan.Zero) total += dur;
-            }
-            return (count, total);
-        }
-
-        // The user's database schema does not include a 'metrics' table. Provide stubs for compatibility.
-        public int GetIdleDeletedCount(DateTime date)
-        {
-            // Not tracked in this schema
-            return 0;
-        }
-
-        public void IncrementIdleDeleted(DateTime date)
-        {
-            // No-op for this schema
-        }
-
         // Get chunks that are not yet covered by any timeline activity
         public List<RecordingChunkEntity> GetUnanalyzedChunks(DateTime date)
         {
@@ -463,14 +358,6 @@ namespace DayflowSharp.Services
                     db.SaveChanges();
                 }
 
-                // Optionally delete the file? 
-                // For now, let's keep the file or maybe delete it. 
-                // Usually "Delete" in UI implies deleting the record. 
-                // If we want to save space, we should delete the file.
-                if (File.Exists(timelapsePath))
-                {
-                    try { File.Delete(timelapsePath); } catch { }
-                }
             }
             catch (Exception ex)
             {

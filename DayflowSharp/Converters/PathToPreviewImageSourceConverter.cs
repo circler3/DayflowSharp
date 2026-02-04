@@ -36,37 +36,8 @@ namespace DayflowSharp.Converters
                     return LoadBitmapFromBytes(bytes);
                 }
 
-                // Disk mode: show a keyframe from the file.
-                if (!File.Exists(path)) return null;
 
-                var ext = Path.GetExtension(path) ?? string.Empty;
-                if (ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase) ||
-                    ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase) ||
-                    ext.Equals(".png", StringComparison.OrdinalIgnoreCase) ||
-                    ext.Equals(".bmp", StringComparison.OrdinalIgnoreCase) ||
-                    ext.Equals(".gif", StringComparison.OrdinalIgnoreCase))
-                {
-                    var bmp = new BitmapImage();
-                    bmp.BeginInit();
-                    bmp.CacheOption = BitmapCacheOption.OnLoad;
-                    bmp.UriSource = new Uri(path, UriKind.Absolute);
-                    bmp.EndInit();
-                    bmp.Freeze();
-                    return bmp as ImageSource;
-                }
-
-                // Treat common video files as video and extract a single JPEG frame.
-                if (ext.Equals(".mp4", StringComparison.OrdinalIgnoreCase) ||
-                    ext.Equals(".avi", StringComparison.OrdinalIgnoreCase) ||
-                    ext.Equals(".mkv", StringComparison.OrdinalIgnoreCase) ||
-                    ext.Equals(".mov", StringComparison.OrdinalIgnoreCase) ||
-                    ext.Equals(".wmv", StringComparison.OrdinalIgnoreCase))
-                {
-                    var bytes = VideoFrameExtractor.ExtractKeyFrameJpegBytes(path);
-                    if (bytes == null || bytes.Length == 0) return null;
-                    return LoadBitmapFromBytes(bytes);
-                }
-
+                // Only memory-backed paths are supported now
                 return null;
             }
             catch
