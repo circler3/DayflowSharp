@@ -128,6 +128,9 @@ namespace DayflowSharp.Services
                 var timeout = cfg.Analysis.LlmTimeoutSeconds;
                 var analysisFrameCount = cfg.Analysis.MemImgAnalysisFrameCount;
                 var representativeFrameCount = cfg.Data.MemImgRepresentativeFrameCount;
+                var enableEmptyResultRetry = cfg.Analysis.EnableEmptyResultRetry;
+                var retryWithoutImagesOnEmptyResult = cfg.Analysis.RetryWithoutImagesOnEmptyResult;
+                var enableEmptyResultDiagnosticsLog = cfg.Analysis.EnableEmptyResultDiagnosticsLog;
 
                 var gapMinutes = cfg.Analysis.SessionGapMinutes;
                 if (gapMinutes <= 0) gapMinutes = 5;
@@ -165,7 +168,7 @@ namespace DayflowSharp.Services
                 foreach (var session in sessions)
                 {
                     if (cancellationToken.IsCancellationRequested) return;
-                    await AnalyzeSessionAsync(session, provider, model, timeout, representativeFrameCount, analysisFrameCount, cancellationToken).ConfigureAwait(false);
+                    await AnalyzeSessionAsync(session, provider, providerName, model, timeout, representativeFrameCount, analysisFrameCount, enableEmptyResultRetry, retryWithoutImagesOnEmptyResult, enableEmptyResultDiagnosticsLog, cancellationToken).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)
@@ -181,10 +184,14 @@ namespace DayflowSharp.Services
         private async Task AnalyzeSessionAsync(
             List<Models.RecordingChunkEntity> session,
             Services.AI.IAIProvider provider,
+            string providerName,
             string model,
             int timeout,
             int representativeFrameCount,
             int analysisFrameCount,
+            bool enableEmptyResultRetry,
+            bool retryWithoutImagesOnEmptyResult,
+            bool enableEmptyResultDiagnosticsLog,
             CancellationToken cancellationToken)
         {
             try
@@ -260,30 +267,67 @@ namespace DayflowSharp.Services
                 // Log using local time for clarity
                 var sLocal = startTime.ToLocalTime();
                 var eLocal = endTime.ToLocalTime();
-                Logger.Info($"[Scheduled Analysis] Analyzing session {sLocal:HH:mm}-{eLocal:HH:mm} ({session.Count} chunks, {imagesBase64.Count}/{totalFrameBudget} frames)");
+                Logger.Info($"[Scheduled Analysis] Analyzing session {sLocal:HH:mm}-{eLocal:HH:mm} ({session.Count} chunks, {imagesBase64.Count}/{totalFrameBudget} frames, provider '{providerName}', model '{model}')");
 
                 string? result = null;
-                var task = provider.GenerateTextAsync(prompt, model, timeout, imagesBase64, cancellationToken);
-                var delayTask = Task.Delay(TimeSpan.FromSeconds(timeout + 5), cancellationToken);
+                var maxAttempts = enableEmptyResultRetry ? 2 : 1;
+                var useImages = true;
+                var lastSentFrameCount = imagesBase64.Count;
 
-                var completedTask = await Task.WhenAny(task, delayTask).ConfigureAwait(false);
-                if (completedTask == delayTask)
+                for (var attempt = 1; attempt <= maxAttempts; attempt++)
                 {
-                    Logger.Warn($"[Scheduled Analysis] Analysis timed out for session {startTime:HH:mm} (Timeout: {timeout}s)");
-                    // We don't save anything here so it will be retried logic? 
-                    // No, if we don't save, it remains 'Unanalyzed'.
-                    // To prevent infinite loop on "hard" sessions, maybe we should save a placeholder.
-                    _storage.SaveActivityAnalysis(firstChunk.FilePath, "分析超时", "AI响应超时", "其他", startTime, endTime);
-                    return;
-                }
-                else
-                {
+                    if (cancellationToken.IsCancellationRequested) return;
+
+                    IEnumerable<string>? attemptImages = null;
+                    if (useImages && imagesBase64.Count > 0)
+                    {
+                        attemptImages = imagesBase64;
+                        lastSentFrameCount = imagesBase64.Count;
+                    }
+                    else
+                    {
+                        lastSentFrameCount = 0;
+                    }
+
+                    Logger.Info($"[Scheduled Analysis] Attempt {attempt}/{maxAttempts} for session {startTime:HH:mm} (frames sent: {lastSentFrameCount})");
+
+                    var task = provider.GenerateTextAsync(prompt, model, timeout, attemptImages, cancellationToken);
+                    var delayTask = Task.Delay(TimeSpan.FromSeconds(timeout + 5), cancellationToken);
+
+                    var completedTask = await Task.WhenAny(task, delayTask).ConfigureAwait(false);
+                    if (completedTask == delayTask)
+                    {
+                        Logger.Warn($"[Scheduled Analysis] Analysis timed out for session {startTime:HH:mm} on attempt {attempt}/{maxAttempts} (Timeout: {timeout}s)");
+                        _storage.SaveActivityAnalysis(firstChunk.FilePath, "分析超时", "AI响应超时", "其他", startTime, endTime);
+                        return;
+                    }
+
                     result = await task.ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(result))
+                    {
+                        break;
+                    }
+
+                    if (enableEmptyResultDiagnosticsLog)
+                    {
+                        Logger.Warn($"[Scheduled Analysis] Empty result diagnostics: session {startTime:HH:mm}-{endTime:HH:mm}, attempt {attempt}/{maxAttempts}, provider '{providerName}', model '{model}', frames sent {lastSentFrameCount}, prompt chars {prompt.Length}, process '{firstChunk.ProcessName}', window '{firstChunk.WindowTitle}'");
+                    }
+
+                    if (attempt >= maxAttempts)
+                    {
+                        break;
+                    }
+
+                    if (retryWithoutImagesOnEmptyResult && useImages && imagesBase64.Count > 0)
+                    {
+                        useImages = false;
+                        Logger.Warn($"[Scheduled Analysis] Retrying session {startTime:HH:mm} without images due to empty result.");
+                    }
                 }
 
                 if (string.IsNullOrWhiteSpace(result))
                 {
-                    Logger.Warn($"[Scheduled Analysis] Empty result for session {startTime:HH:mm} (model '{model}', frames {imagesBase64.Count}/{totalFrameBudget})");
+                    Logger.Warn($"[Scheduled Analysis] Empty result for session {startTime:HH:mm} (provider '{providerName}', model '{model}', frames {lastSentFrameCount}/{totalFrameBudget}, attempts {maxAttempts})");
                     return;
                 }
 

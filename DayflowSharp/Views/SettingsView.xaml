@@ -217,6 +217,12 @@
                         <ComboBox Grid.Column="1" Width="80" ItemsSource="{StaticResource OneToThree}" SelectedItem="{Binding MemImgAnalysisFrameCount, Mode=TwoWay}"/>
                     </Grid>
 
+                    <WrapPanel Margin="0,8,0,0" VerticalAlignment="Center">
+                        <CheckBox Content="空结果自动重试" IsChecked="{Binding EnableEmptyResultRetry, Mode=TwoWay}" Margin="0,0,20,0"/>
+                        <CheckBox Content="空结果降级为无图重试" IsChecked="{Binding RetryWithoutImagesOnEmptyResult, Mode=TwoWay}" Margin="0,0,20,0"/>
+                        <CheckBox Content="空结果诊断日志" IsChecked="{Binding EnableEmptyResultDiagnosticsLog, Mode=TwoWay}"/>
+                    </WrapPanel>
+
                     <Separator Margin="0,12,0,8"/>
 
                     <TextBlock Text="Session / Activity 分割与合并" FontWeight="Bold" Margin="0,0,0,8"/>

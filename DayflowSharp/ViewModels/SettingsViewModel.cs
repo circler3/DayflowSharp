@@ -56,6 +56,9 @@ namespace DayflowSharp.ViewModels
             DailySummaryTime = _config.Analysis.DailySummaryTime;
             LlmTimeoutSeconds = _config.Analysis.LlmTimeoutSeconds;
             MemImgAnalysisFrameCount = _config.Analysis.MemImgAnalysisFrameCount;
+            EnableEmptyResultRetry = _config.Analysis.EnableEmptyResultRetry;
+            RetryWithoutImagesOnEmptyResult = _config.Analysis.RetryWithoutImagesOnEmptyResult;
+            EnableEmptyResultDiagnosticsLog = _config.Analysis.EnableEmptyResultDiagnosticsLog;
 
             // UI
             Theme = _config.Ui.Theme;
@@ -104,6 +107,9 @@ namespace DayflowSharp.ViewModels
             DailySummaryTime = _config.Analysis.DailySummaryTime;
             LlmTimeoutSeconds = _config.Analysis.LlmTimeoutSeconds;
             MemImgAnalysisFrameCount = _config.Analysis.MemImgAnalysisFrameCount;
+            EnableEmptyResultRetry = _config.Analysis.EnableEmptyResultRetry;
+            RetryWithoutImagesOnEmptyResult = _config.Analysis.RetryWithoutImagesOnEmptyResult;
+            EnableEmptyResultDiagnosticsLog = _config.Analysis.EnableEmptyResultDiagnosticsLog;
 
             // UI
             Theme = _config.Ui.Theme;
@@ -177,6 +183,15 @@ namespace DayflowSharp.ViewModels
 
         [ObservableProperty]
         private int memImgAnalysisFrameCount;
+
+        [ObservableProperty]
+        private bool enableEmptyResultRetry;
+
+        [ObservableProperty]
+        private bool retryWithoutImagesOnEmptyResult;
+
+        [ObservableProperty]
+        private bool enableEmptyResultDiagnosticsLog;
 
         // UI properties
         [ObservableProperty]
@@ -339,7 +354,10 @@ namespace DayflowSharp.ViewModels
                 AutoDailySummary = this.AutoDailySummary,
                 DailySummaryTime = this.DailySummaryTime,
                 LlmTimeoutSeconds = this.LlmTimeoutSeconds,
-                MemImgAnalysisFrameCount = Clamp123(this.MemImgAnalysisFrameCount)
+                MemImgAnalysisFrameCount = Clamp123(this.MemImgAnalysisFrameCount),
+                EnableEmptyResultRetry = this.EnableEmptyResultRetry,
+                RetryWithoutImagesOnEmptyResult = this.RetryWithoutImagesOnEmptyResult,
+                EnableEmptyResultDiagnosticsLog = this.EnableEmptyResultDiagnosticsLog
             };
 
             _config.Ui = _config.Ui with

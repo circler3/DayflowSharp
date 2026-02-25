@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using DayflowSharp.Services;
 
 namespace DayflowSharp.Services.AI
 {
@@ -35,7 +36,16 @@ namespace DayflowSharp.Services.AI
                 using var doc = JsonDocument.Parse(json);
                 if (doc.RootElement.TryGetProperty("response", out var r))
                 {
-                    return r.GetString() ?? string.Empty;
+                    var text = r.GetString() ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(text))
+                    {
+                        var done = doc.RootElement.TryGetProperty("done", out var doneEl) ? doneEl.ToString() : "n/a";
+                        var doneReason = doc.RootElement.TryGetProperty("done_reason", out var reasonEl) ? reasonEl.GetString() : null;
+                        var evalCount = doc.RootElement.TryGetProperty("eval_count", out var evalEl) ? evalEl.ToString() : "n/a";
+                        var promptEvalCount = doc.RootElement.TryGetProperty("prompt_eval_count", out var promptEvalEl) ? promptEvalEl.ToString() : "n/a";
+                        Logger.Warn($"[OllamaProvider] Empty response from model '{model}'. done={done}, done_reason='{doneReason ?? "n/a"}', eval_count={evalCount}, prompt_eval_count={promptEvalCount}, images=0");
+                    }
+                    return text;
                 }
                 return json;
             }
@@ -55,7 +65,16 @@ namespace DayflowSharp.Services.AI
                 using var doc = JsonDocument.Parse(json);
                 if (doc.RootElement.TryGetProperty("response", out var r))
                 {
-                    return r.GetString() ?? string.Empty;
+                    var text = r.GetString() ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(text))
+                    {
+                        var done = doc.RootElement.TryGetProperty("done", out var doneEl) ? doneEl.ToString() : "n/a";
+                        var doneReason = doc.RootElement.TryGetProperty("done_reason", out var reasonEl) ? reasonEl.GetString() : null;
+                        var evalCount = doc.RootElement.TryGetProperty("eval_count", out var evalEl) ? evalEl.ToString() : "n/a";
+                        var promptEvalCount = doc.RootElement.TryGetProperty("prompt_eval_count", out var promptEvalEl) ? promptEvalEl.ToString() : "n/a";
+                        Logger.Warn($"[OllamaProvider] Empty response from model '{model}'. done={done}, done_reason='{doneReason ?? "n/a"}', eval_count={evalCount}, prompt_eval_count={promptEvalCount}, images={imagesBase64.Count()}");
+                    }
+                    return text;
                 }
                 return json;
             }

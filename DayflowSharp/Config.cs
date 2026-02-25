@@ -18,7 +18,10 @@ namespace DayflowSharp
         bool AutoDailySummary = true,
         string DailySummaryTime = "22:00",
         int LlmTimeoutSeconds = 120,
-        int MemImgAnalysisFrameCount = 1);
+        int MemImgAnalysisFrameCount = 1,
+        bool EnableEmptyResultRetry = true,
+        bool RetryWithoutImagesOnEmptyResult = true,
+        bool EnableEmptyResultDiagnosticsLog = true);
     public record UIConfig(string Theme = "light", string Language = "en", bool ShowNotifications = true, bool MinimizeToTray = true);
     public record DataConfig(
         bool AutoBackup = false,
